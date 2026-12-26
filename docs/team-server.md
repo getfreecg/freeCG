@@ -2,6 +2,8 @@
 
 A team server shares the graphs of committed code. Private edits never leave a developer's machine. You do not need it to use freeCG alone.
 
+**Coding agents cannot use it yet.** `freecg mcp` reads only the index on its own machine. The server answers the `freecg` commands and the dashboard. Several agents on one machine need no server: worktrees of one clone share the index of a commit, if all use the same cache directory.
+
 The graphs are files in one directory, so nothing else has to run. [PostgreSQL](#postgresql) is an option for heavier use. freeCG 1.1 and older need it.
 
 The steps were run on Linux and Windows on one machine, not between two. [Scripts and results](../baseline/drills/README.md). The [server reference](../rust/server/README.md) has the protocol and all settings.
