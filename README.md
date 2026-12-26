@@ -39,7 +39,7 @@ codex plugin add freecg@freecg
 Antigravity (not tried yet):
 
 ```sh
-agy plugin install https://github.com/getfreecg/freeCG/plugin
+agy plugin install https://github.com/getfreecg/freeCG/tree/main/plugin
 ```
 
 Mistral Vibe, in `~/.vibe/config.toml`. It also needs [one line in your instructions file](docs/agents.md#how-the-agent-should-use-it), or it hardly uses freeCG:

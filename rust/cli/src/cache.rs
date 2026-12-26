@@ -86,13 +86,22 @@ pub fn log(cache: &Path) {
 }
 
 pub fn existing(cache: PathBuf) -> Result<PathBuf, String> {
-    let cache = cache
-        .canonicalize()
-        .map_err(|e| format!("cache directory: {e}"))?;
+    let cache = cache.canonicalize().map_err(|e| match e.kind() {
+        std::io::ErrorKind::NotFound => {
+            "the cache directory of --cache or FREECG_CACHE does not exist. Create it first".into()
+        }
+        _ => format!("cache directory: {e}"),
+    })?;
     if !cache.is_dir() {
         return Err("cache must be an existing directory".into());
     }
     Ok(cache)
+}
+
+#[test]
+fn a_missing_directory_is_named_as_the_problem() {
+    let error = existing(env::temp_dir().join("freecg-no-such-cache")).unwrap_err();
+    assert!(error.contains("does not exist"), "{error}");
 }
 
 /// A real child directory of the cache, not a link to somewhere else.

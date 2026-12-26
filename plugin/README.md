@@ -33,7 +33,7 @@ codex plugin add freecg@freecg
 Antigravity:
 
 ```bash
-agy plugin install https://github.com/getfreecg/freeCG/plugin
+agy plugin install https://github.com/getfreecg/freeCG/tree/main/plugin
 ```
 
 To avoid first-use approval prompts in Claude Code, allow `mcp__plugin_freecg_freecg__*` in your settings.

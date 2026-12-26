@@ -297,7 +297,8 @@ freecg-server backup /srv/backup/2026-12-23
 - To restore, put that directory in the place of the store and start the server.
 - `freecg-server check` finds a damaged file.
 
-Back up the `bodies` directory, and the token, grant and source files. Copy `bodies` with a tool that keeps hard links, such as `tar` or `rsync -aH`, or the copy is much larger. 
+Back up the `bodies` directory, and the token, grant and source files. Copy `bodies` with a tool that keeps hard links, such as `tar` or `rsync -aH`, or the copy is much larger.
+
 ### With PostgreSQL
 
 Use the `pg_dump` of your PostgreSQL version.
@@ -325,7 +326,7 @@ The restored server gave the same answers to all 89 questions we compared, sourc
 
 Back up first. With a store of files, replace the programs and start the server. The rest is for PostgreSQL.
 
- There is no way back from a migration except the backup.
+There is no way back from a migration except the backup.
 
 1. Replace `freecg-server` and `freecg-ingest`, and start the server. New programs read the older schema.
 2. Apply the migrations that are missing, one time each. `SELECT max(version) FROM schema_migrations` shows the last one.
