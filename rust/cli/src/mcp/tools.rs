@@ -44,6 +44,9 @@ pub struct Context<'a> {
     pub cancel: &'a AtomicBool,
 }
 
+/// Room for a symbol whose callers are listed before it.
+const OWN: usize = 8_000;
+
 /// Codex shows the first line of the instructions and nothing else, until a script looks the
 /// tool up. Each step of Codex costs its whole context again. It used to save an answer, print
 /// the lines that it expected and come back for the others.
@@ -245,11 +248,17 @@ pub fn run(
             if query.trim().is_empty() && !absent.is_empty() {
                 return Ok(absent.trim_end().to_owned());
             }
-            if let Some(text) = c.callers_wanted(&query)? {
-                return Ok(absent + &text);
-            }
             let mut args = args.clone();
-            args["query"] = query.into();
+            let (mut absent, mut room) = (absent, room);
+            match c.callers_wanted(&query)? {
+                Some((text, None)) => return Ok(absent + &text),
+                Some((text, Some(symbol))) => {
+                    absent += &format!("{text}\n\n");
+                    args["query"] = symbol.into();
+                    room = room.min(OWN);
+                }
+                None => args["query"] = query.into(),
+            }
             let args = &args;
             let text = explore::run(
                 &work.catalog,
@@ -580,10 +589,11 @@ impl Context<'_> {
         Ok(walk(self.work.catalog.reader(), id, 1, self.cancel)?)
     }
 
-    /// The answer of `explore` to a question for the callers of one symbol.
-    fn callers_wanted(&self, query: &str) -> Outcome<Option<String>> {
+    /// The answer of `explore` to a question for the callers of one symbol. If it is about a
+    /// change, the query for the symbol itself comes with it.
+    fn callers_wanted(&self, query: &str) -> Outcome<Option<(String, Option<String>)>> {
         let catalog = &self.work.catalog;
-        let Some((symbol, file)) = explore::callers_wanted(catalog, query) else {
+        let Some((symbol, file, wanted)) = explore::callers_wanted(catalog, query) else {
             return Ok(None);
         };
         let (nodes, _) = symbols::all(catalog, &symbol)?;
@@ -602,7 +612,10 @@ impl Context<'_> {
         }
         let args = json!({"symbol": symbol, "file": file, "limit": 100});
         let text = self.calls(&args, true, true)?;
-        Ok(Some(format!("{text}\n\nThese are all uses that the index has, tests and uncommitted edits included, each with the line of its first use. For the source of one, pass its name to `freecg_explore`.")))
+        let own = matches!(wanted, explore::Wanted::Reach)
+            .then(|| format!("{symbol} {}", file.unwrap_or_default()));
+        let text = format!("{text}\n\nThese are all uses that the index has, tests and uncommitted edits included, each with the line of its first use. For the source of one, pass its name to `freecg_explore`.");
+        Ok(Some((text, own)))
     }
 
     /// `code` adds the first line where each caller uses the symbol.

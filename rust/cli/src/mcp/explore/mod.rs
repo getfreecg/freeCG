@@ -42,7 +42,7 @@ use std::{
     collections::{HashMap, HashSet},
     sync::{atomic::AtomicBool, Arc},
 };
-pub use users::of as callers_wanted;
+pub use users::{of as callers_wanted, Wanted};
 
 /// Room for the names at the end of the answer, next to a tenth of the whole.
 const ENDING: usize = 1500;
