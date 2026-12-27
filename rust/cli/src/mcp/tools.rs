@@ -245,6 +245,9 @@ pub fn run(
             if query.trim().is_empty() && !absent.is_empty() {
                 return Ok(absent.trim_end().to_owned());
             }
+            if let Some(text) = c.callers_wanted(&query)? {
+                return Ok(absent + &text);
+            }
             let mut args = args.clone();
             args["query"] = query.into();
             let args = &args;
@@ -274,8 +277,8 @@ pub fn run(
             Ok(text + &libraries + &c.run_time_note(&named))
         }
         "search" => c.search(args),
-        "callers" => c.calls(args, true),
-        "callees" => c.calls(args, false),
+        "callers" => c.calls(args, true, false),
+        "callees" => c.calls(args, false, false),
         "impact" => c.impact(args),
         "node" => c.node(args),
         "status" => c.status(),
@@ -577,7 +580,33 @@ impl Context<'_> {
         Ok(walk(self.work.catalog.reader(), id, 1, self.cancel)?)
     }
 
-    fn calls(&self, args: &Value, incoming: bool) -> Outcome<String> {
+    /// The answer of `explore` to a question for the callers of one symbol.
+    fn callers_wanted(&self, query: &str) -> Outcome<Option<String>> {
+        let catalog = &self.work.catalog;
+        let Some((symbol, file)) = explore::callers_wanted(catalog, query) else {
+            return Ok(None);
+        };
+        let (nodes, _) = symbols::all(catalog, &symbol)?;
+        let known = nodes.iter().any(|n| symbols::matches(n, &symbol));
+        let (groups, unmatched) = symbols::group(nodes, file.as_deref());
+        // A name with many definitions needs more than their callers.
+        if !known || unmatched || groups.len() > 3 {
+            return Ok(None);
+        }
+        let mut used = false;
+        for n in groups.iter().flatten() {
+            used |= !self.near(&n.id, true)?.is_empty();
+        }
+        if !used {
+            return Ok(None);
+        }
+        let args = json!({"symbol": symbol, "file": file, "limit": 100});
+        let text = self.calls(&args, true, true)?;
+        Ok(Some(format!("{text}\n\nThese are all uses that the index has, tests and uncommitted edits included, each with the line of its first use. For the source of one, pass its name to `freecg_explore`.")))
+    }
+
+    /// `code` adds the first line where each caller uses the symbol.
+    fn calls(&self, args: &Value, incoming: bool, code: bool) -> Outcome<String> {
         let symbol = string(args, "symbol")?;
         let limit = count(args, "limit", 20, 100);
         let file = args["file"].as_str().filter(|f| !f.is_empty());
@@ -599,6 +628,7 @@ impl Context<'_> {
             let mut seen: HashMap<String, usize> = HashMap::new();
             let mut rows: Vec<String> = Vec::new();
             let mut sites: Vec<BTreeSet<u32>> = Vec::new();
+            let mut files: Vec<String> = Vec::new();
             for n in group {
                 for (other, edge) in self.near(&n.id, incoming)? {
                     let row = *seen.entry(other.id.clone()).or_insert(rows.len());
@@ -615,6 +645,7 @@ impl Context<'_> {
                             at(other.line)
                         ));
                         sites.push(BTreeSet::new());
+                        files.push(other.file.clone());
                     }
                 }
                 if !incoming {
@@ -630,8 +661,15 @@ impl Context<'_> {
                     }
                 }
             }
-            for (row, lines) in rows.iter_mut().zip(sites) {
+            for ((row, lines), file) in rows.iter_mut().zip(sites).zip(files) {
                 row.push_str(&used_on(&lines));
+                let first = lines.first().filter(|_| code).map(|l| *l as usize);
+                if let Some(line) = first {
+                    let source = self.work.source(&file).ok_or(Failure::Changed)?;
+                    if let Some(l) = source.lines().nth(line - 1) {
+                        *row += &format!("\n  `{}`", prefix(l.trim(), 160));
+                    }
+                }
             }
             Ok(rows)
         };

@@ -184,6 +184,18 @@ fn changing_checkout(traversal: &str) {
         callers.contains("twice (function) - a.ts:4, used on lines 5, 6"),
         "{callers}"
     );
+    // A question for them gets the same list with the code of each use, and no source.
+    let wanted = mcp.ok(
+        "explore",
+        json!({"query":"Which functions call `sum`, declared in a.ts?"}),
+    );
+    assert!(
+        wanted.contains("twice (function) - a.ts:4, used on lines 5, 6\n  `")
+            && !wanted.contains("**Source Code**"),
+        "{wanted}"
+    );
+    let how = mcp.ok("explore", json!({"query":"How does twice call sum?"}));
+    assert!(how.contains("**Source Code**"), "{how}");
     assert!(
         callers.contains("renamed") && !callers.contains("total"),
         "{callers}"

@@ -242,6 +242,15 @@ Measured with freeCG 1.0 (commit 61da6d7) on 22 December 2026 on an idle Windows
 
 ## Codex and Mistral Vibe
 
+- **Who calls this, 3.0.** A question for the callers of one symbol now gets all of them from `freecg_explore`, with the code of each call and no other source: 1,100 to 5,100 characters. Before, it got about 22,000 characters of source and a list that stopped after four files, and the agents searched again. Agents had to list all callers of functions in TypeORM and VS Code that a script picked at random, with the TypeScript compiler as the judge. Mean tokens per question against no freeCG, at low effort:
+
+  | | Before (8 functions, 2 runs each) | After (7 other functions, 1 run each) |
+  | --- | ---: | ---: |
+  | Codex, GPT-6.3 Astra | +30% | -15% |
+  | Codex, GPT-6.2 Sol | +40% | -25% |
+  | Mistral 5 Flash | +42% | +172%, median -19% |
+
+  All named 97 to 100% of the callers, with freeCG and without. One run of Mistral took 1.5 million tokens, because it wrote a checker of its own. Claude Opus 5.6 cost 36% less already before.
 - **Codex**, 2.5.0. On three questions about code that the model does not know, Codex Sol at low effort needed 86,835 tokens instead of 110,004 (-21%, four runs each) and 4.1 calls instead of 5.3. 2.4.0 saved nothing there. On raft and scrapy, which it knows by heart, it is still 3% more. Codex now reads how to call the tool, and answers to questions show the parts of files that fit best: 32% of the places that real fixes changed, before 25%, on 151 questions not used for tuning. Worse: 3 points less recall of files. [Details](agent-tests.md#codex)
 - **Codex and Mistral Vibe**, 2.2.0. The [agent benchmark](../baseline/agent-bench/run.py) can ask both. Codex 0.180 shows a model only the first line of the server's instructions, and Vibe 3.2 only its name, so neither used freeCG much without a rule. The first line now says what to do. Vibe cuts tool answers over 4,000 tokens to 2,000, so it gets shorter ones. In small trials at low effort, on the four raft and scrapy questions of `tuning.json`:
 
