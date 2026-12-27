@@ -50,7 +50,7 @@ const OWN: usize = 8_000;
 /// Codex shows the first line of the instructions and nothing else, until a script looks the
 /// tool up. Each step of Codex costs its whole context again. It used to save an answer, print
 /// the lines that it expected and come back for the others.
-const CODEX: &str = "Call tools.<this namespace>__freecg_explore({query}) before you search or read code. No need to look it up: query is a question or up to 24 names, and the answer is content[0].text. Print that text whole. It is cut to what matters, and filtering it only costs more steps. Then ask for everything that is still missing in one script, one query per file or topic.";
+const CODEX: &str = "Call tools.<this namespace>__freecg_explore({query}) before you search or read code. No need to look it up: query is a question or up to 24 names, and the answer is content[0].text. Print that text whole. It is cut to what matters, and filtering it only costs more steps. Then answer: every further step costs more than this one, also a search for line numbers. Only if the answer would be wrong, ask for all that is missing in one script.";
 
 pub fn instructions(client: &str) -> String {
     match client {
@@ -225,14 +225,26 @@ fn lean_libraries(root: &Path) -> String {
     )
 }
 
-/// The longest answer that a client passes on whole. It moves a longer one to a file
-/// or cuts it, which costs another call.
-pub fn room(client: &str) -> usize {
-    match client {
+/// How long an answer may be.
+#[derive(Clone, Copy)]
+pub struct Room {
+    /// The source code in it.
+    pub source: usize,
+    /// What the client passes on whole. It moves a longer answer to a file or cuts it, which
+    /// costs another call.
+    pub whole: usize,
+}
+
+pub fn room(client: &str) -> Room {
+    let (source, whole) = match client {
         // Vibe 3.2 cuts what is over 4,000 tokens to 2,000. Escapes in JSON count.
-        "mistral-vibe" => 13_000,
-        _ => 25_000,
-    }
+        "mistral-vibe" => (13_000, 13_000),
+        // New text costs Codex 20 times more than what it reads again from its cache, and it
+        // needs few steps. A list of callers may still be long.
+        "codex-mcp-client" => (11_000, 25_000),
+        _ => (25_000, 25_000),
+    };
+    Room { source, whole }
 }
 
 pub fn run(
@@ -288,8 +300,8 @@ pub fn run(
             Ok(text + &libraries + &c.run_time_note(&named))
         }
         "search" => c.search(args),
-        "callers" => c.calls(args, true, false),
-        "callees" => c.calls(args, false, false),
+        "callers" => c.calls(args, true),
+        "callees" => c.calls(args, false),
         "impact" => c.impact(args),
         "node" => c.node(args, room),
         "status" => c.status(),
@@ -516,6 +528,68 @@ fn used_on(lines: &BTreeSet<u32>) -> String {
     }
 }
 
+/// Room for the names of the callers that have no row of their own.
+const NAMED: usize = 7_000;
+
+fn whole(text: String, all: bool) -> (String, bool) {
+    let long = units(&text) > 15_000;
+    (truncate(text), all && !long)
+}
+
+/// The callers or callees of a symbol.
+struct Uses {
+    rows: Vec<String>,
+    /// File, and name with line, of each row.
+    places: Vec<(String, String)>,
+}
+
+impl Uses {
+    /// How many there are, the first `limit` of them, and whether all are named. With `rest`
+    /// the others follow by file, in so much room.
+    fn list(&self, limit: usize, rest: Option<usize>) -> (String, String, bool) {
+        let all = self.rows.len();
+        if all <= limit {
+            return (format!("{all} found"), self.rows.join("\n"), true);
+        }
+        let Some(mut room) = rest else {
+            let text = self.rows[..limit].join("\n");
+            return (format!("{all} found, {limit} shown"), text, false);
+        };
+        // The names need less room than rows with code.
+        let first = limit * 2 / 5;
+        let mut files: Vec<(&str, Vec<&str>)> = Vec::new();
+        for (file, name) in &self.places[first..] {
+            match files.iter_mut().find(|(f, _)| f == file) {
+                Some((_, names)) => names.push(name),
+                None => files.push((file, vec![name])),
+            }
+        }
+        let mut text = self.rows[..first].join("\n") + "\n\nThe others, as name:line:";
+        let mut shown = first;
+        for (file, names) in files {
+            let mut line = format!("\n- {file}: ");
+            for (i, name) in names.iter().enumerate() {
+                let next = format!("{}{name}", if i == 0 { "" } else { ", " });
+                if units(&line) + units(&next) > room {
+                    break;
+                }
+                line += &next;
+                shown += 1;
+            }
+            if line.ends_with(": ") {
+                break;
+            }
+            room = room.saturating_sub(units(&line));
+            text += &line;
+        }
+        let count = match shown == all {
+            true => format!("{all} found"),
+            false => format!("{all} found, {shown} shown"),
+        };
+        (count, text, shown == all)
+    }
+}
+
 fn heading(group: &[Symbol]) -> String {
     let n = &group[0];
     format!(
@@ -641,15 +715,25 @@ impl Context<'_> {
             return Ok(None);
         }
         let args = json!({"symbol": symbol, "file": file, "limit": 100});
-        let text = self.calls(&args, true, true)?;
+        let (text, all) = self.uses(&args, true, true)?;
         let own = matches!(wanted, explore::Wanted::Reach)
             .then(|| format!("{symbol} {}", file.unwrap_or_default()));
-        let text = format!("{text}\n\nThese are all uses that the index has, tests and uncommitted edits included, each with the line of its first use. For the source of one, pass its name to `freecg_explore`.");
+        let end = match all {
+            true => "These are all uses that the index has, tests and uncommitted edits included. A line of code is the first use in that caller.",
+            false => "These are not all uses, the list is too long for one answer. Search the text for the rest.",
+        };
+        let text =
+            format!("{text}\n\n{end} For the source of one, pass its name to `freecg_explore`.");
         Ok(Some((text, own)))
     }
 
-    /// `code` adds the first line where each caller uses the symbol.
-    fn calls(&self, args: &Value, incoming: bool, code: bool) -> Outcome<String> {
+    fn calls(&self, args: &Value, incoming: bool) -> Outcome<String> {
+        Ok(self.uses(args, incoming, false)?.0)
+    }
+
+    /// The text and whether it names all of them. `code` adds the first line where each caller
+    /// uses the symbol, and the names of those over the limit.
+    fn uses(&self, args: &Value, incoming: bool, code: bool) -> Outcome<(String, bool)> {
         let symbol = string(args, "symbol")?;
         let limit = count(args, "limit", 20, 100);
         let file = args["file"].as_str().filter(|f| !f.is_empty());
@@ -660,18 +744,20 @@ impl Context<'_> {
         };
         let (nodes, note) = symbols::all(&self.work.catalog, symbol)?;
         if nodes.is_empty() {
-            return Ok(format!("Symbol \"{symbol}\" not found in the codebase"));
+            let text = format!("Symbol \"{symbol}\" not found in the codebase");
+            return Ok((text, true));
         }
         let (groups, unmatched) = symbols::group(nodes, file);
         let mut suffix = unmatched_note(symbol, file, unmatched);
         if incoming {
             suffix += &self.run_time_note(&groups.concat());
         }
-        let collect = |group: &[Symbol]| -> Outcome<Vec<String>> {
+        let collect = |group: &[Symbol]| -> Outcome<Uses> {
             let mut seen: HashMap<String, usize> = HashMap::new();
             let mut rows: Vec<String> = Vec::new();
             let mut sites: Vec<BTreeSet<u32>> = Vec::new();
             let mut files: Vec<String> = Vec::new();
+            let mut names: Vec<String> = Vec::new();
             for n in group {
                 for (other, edge) in self.near(&n.id, incoming)? {
                     let row = *seen.entry(other.id.clone()).or_insert(rows.len());
@@ -688,6 +774,7 @@ impl Context<'_> {
                             at(other.line)
                         ));
                         sites.push(BTreeSet::new());
+                        names.push(format!("{}:{}", other.name, other.line));
                         files.push(other.file.clone());
                     }
                 }
@@ -704,48 +791,57 @@ impl Context<'_> {
                     }
                 }
             }
-            for ((row, lines), file) in rows.iter_mut().zip(sites).zip(files) {
+            for ((row, lines), file) in rows.iter_mut().zip(sites).zip(&files) {
                 row.push_str(&used_on(&lines));
                 let first = lines.first().filter(|_| code).map(|l| *l as usize);
                 if let Some(line) = first {
-                    let source = self.work.source(&file).ok_or(Failure::Changed)?;
+                    let source = self.work.source(file).ok_or(Failure::Changed)?;
                     if let Some(l) = source.lines().nth(line - 1) {
                         *row += &format!("\n  `{}`", prefix(l.trim(), 160));
                     }
                 }
             }
-            Ok(rows)
+            let places = files.into_iter().zip(names).collect();
+            Ok(Uses { rows, places })
         };
         if let [group] = groups.as_slice() {
-            let mut rows = collect(group)?;
-            if rows.is_empty() {
-                return Ok(format!("No {word} found for \"{symbol}\"{note}{suffix}"));
+            let found = collect(group)?;
+            if found.rows.is_empty() {
+                let text = format!("No {word} found for \"{symbol}\"{note}{suffix}");
+                return Ok((text, true));
             }
-            rows.truncate(limit);
+            let (count, list, all) = found.list(limit, code.then_some(NAMED));
             let note = if file.is_some() && !unmatched {
                 ""
             } else {
                 &note
             };
-            return Ok(truncate(format!(
-                "**{title} of {symbol} ({} found)**\n\n{}{note}{suffix}",
-                rows.len(),
-                rows.join("\n")
-            )));
+            let text = format!("**{title} of {symbol} ({count})**\n\n{list}{note}{suffix}");
+            return Ok(whole(text, all));
         }
+        let mut every = true;
+        // They share the answer.
+        let limit = if code { limit / groups.len() } else { limit };
         let mut lines = vec![format!(
             "**{title} of {symbol} — {} distinct definitions (narrow with `file`)**",
             groups.len()
         )];
         for group in &groups {
             lines.extend([String::new(), heading(group)]);
-            let rows = collect(group)?;
-            if rows.is_empty() {
+            let found = collect(group)?;
+            if found.rows.is_empty() {
                 lines.push(format!("- (no {word})"));
+                continue;
             }
-            lines.extend(rows.into_iter().take(limit));
+            let rest = code.then_some(NAMED / groups.len());
+            let (count, list, all) = found.list(limit, rest);
+            if found.rows.len() > limit {
+                lines.push(format!("({count})"));
+            }
+            lines.push(list);
+            every &= all;
         }
-        Ok(truncate(lines.join("\n") + &suffix))
+        Ok(whole(lines.join("\n") + &suffix, every))
     }
 
     fn impact(&self, args: &Value) -> Outcome<String> {
@@ -1213,6 +1309,26 @@ impl Context<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_long_list_says_what_it_leaves_out() {
+        let uses = |count: usize| Uses {
+            rows: (0..count).map(|i| format!("- f{i}")).collect(),
+            places: (0..count)
+                .map(|i| (format!("{}.ts", i % 2), format!("f{i}:{i}")))
+                .collect(),
+        };
+        let few = uses(2).list(5, None);
+        assert_eq!(few, ("2 found".into(), "- f0\n- f1".into(), true));
+        let (count, text, all) = uses(6).list(5, None);
+        assert_eq!((count.as_str(), all), ("6 found, 5 shown", false));
+        assert!(!text.contains("f5"));
+        let (count, text, all) = uses(6).list(5, Some(1_000));
+        assert_eq!((count.as_str(), all), ("6 found", true));
+        assert!(text.ends_with("\n- 0.ts: f2:2, f4:4\n- 1.ts: f3:3, f5:5"));
+        let (count, _, all) = uses(6).list(5, Some(15));
+        assert_eq!((count.as_str(), all), ("6 found, 3 shown", false));
+    }
 
     #[test]
     fn truncates_at_utf16_units_and_line_ends() {
