@@ -112,6 +112,42 @@ The record behind the [progress tracker](../PROGRESS.md), by topic: what changed
   Worse: the invented Rust project takes 9% more memory, though real Rust projects take the same, and Java was linear before and gains nothing. Linking Ruby took seven times as long for four times the files (0.11 to 0.78 s for 2,000 and 8,000 files), but the whole index four times (1.2 to 4.8 s). That is [solved since](#ruby-and-memory). An edit still links the whole project. What it takes to [keep links](../rust/overlay/README.md#keep-links-between-edits) is not built.
 - **Many uncommitted files.** In a checkout with tens of thousands of files that were not committed, the first question of every process took 80 to 110 s and 5.5 GB, also with a complete cache, so an agent gave up after 60 s ([#48](https://github.com/getfreecg/freeCG/issues/48)). It now takes 7 to 10 s and 0.8 GB. With an empty cache it takes 34 s, before 119 s, and still 5.2 GB. Single runs on Linux on a PC in use.
 
+## Speed of 1.0
+
+The [current table](release-candidate.md#speed-and-size) replaced this one.
+
+Measured with freeCG 1.0 (commit 61da6d7) on 22 December 2026 on an idle Windows 11 PC with 24 threads. Medians of 5 rounds with a new index each, and the tool order rotated. All tools answer the same 30 names through their own MCP server.
+
+| | freeCG | SpannerCG | CodeGraph |
+| --- | ---: | ---: | ---: |
+| **VS Code (21,743 files)** | | | |
+| Index | **46 s** | 143 s | 262 s |
+| Peak memory of an index | **3.0 GB** | 10.2 GB | 12.7 GB |
+| Index on disk | **2.0 GB** | 2.3 GB | 2.7 GB |
+| First answer that has an edit | **2.5 s** | 10.7 s | 44.7 s |
+| Answers before that without the edit | **0** | 75 | 1,461 |
+| Peak memory while serving | 3.0 GB | 4.4 GB | **2.7 GB** |
+| `explore` | **14 ms** | 8,524 ms | 452 ms |
+| `callers` | **1.1 ms** | 98 ms | 1.5 ms |
+| `impact` | **1.2 ms** | 98 ms | 1.9 ms |
+| **TypeORM (3,620 files)** | | | |
+| Index | **2.6 s** | 5.9 s | 7.6 s |
+| Peak memory of an index | **260 MB** | 1,669 MB | 1,253 MB |
+| Index on disk | **101 MB** | 127 MB | 124 MB |
+| First answer that has an edit | **0.25 s** | 0.63 s | 0.93 s |
+| Answers before that without the edit | **0** | 274 | 291 |
+| Peak memory while serving | **259 MB** | 467 MB | 461 MB |
+| `explore` | **8.9 ms** | 172 ms | 24 ms |
+| `callers` | 1.2 ms | 2.7 ms | **1.2 ms** |
+| `impact` | 9.3 ms | 3.1 ms | **2.4 ms** |
+
+- **Where others win:** `impact` on TypeORM is slower in freeCG, which follows more links there. On VS Code, CodeGraph uses less memory while it serves. `callees` is about 0.3 ms faster in CodeGraph on TypeORM. On Hono all small lookups take about 1 ms in every tool.
+- The first edit after a start is slower. On VS Code freeCG took 5.9 s for it. SpannerCG (1.4 s) and CodeGraph (1.5 s) were faster there, and much slower for every edit after it.
+- freeCG waits for its index, so no answer is out of date. The others answer at once from the old index, and the table counts those answers.
+- SpannerCG and CodeGraph ran without their background service, so that every round started fresh.
+- Tectum on TypeORM: 12.2 s for its first map, 1.6 GB, 37 MB on disk, 1.1 s for a question and 12.4 s for one after an edit. It starts a new process for each command.
+- [Raw data](../baseline/final/speed.json.gz) with Hono and the 95th percentiles.
+
 ## Edits in large projects
 
 - **Edits of other files in large Lean projects, after 2.0.0.** One edited script made freeCG read and link every Lean file again ([how it works now](../rust/overlay/README.md#keep-links-between-edits)). On an invented project of 40,000 Lean and 200 Python files (`large_project.py make DIR --files 40000 --language lean`, then `measure --warm` after each edit of one Python file), three edits took 5.45, 5.64 and 5.36 s before and 2.17, 2.15 and 2.26 s now, with a peak memory of 1.78 to 1.81 GB before and 0.23 to 0.24 GB now. The first index is the same. The graphs are the same, also after 1,440 random edits on three projects mixed from Lean and Python, C, TypeScript, Go or web files, compared with a new index each time (`python baseline/differential.py`). 963 of the edits took a short way. These runs also found an error that was never released: after a Lean edit, the next script edit in a project of 4,096 to 32,767 files could lose links of Lean files.
@@ -366,7 +402,7 @@ Work for 1.1 on 23 December 2026 changed these points, measured with commit 272e
 - **Over 90% found on held-out projects** is now met in the 14 languages that have such projects in the scored set. Lowest are Ruby (92.4%), Scala (92.9%) and Go (94.1%). C++ has 97.9% and Kotlin 99.3%. The TypeScript project there was read during this work, so it is no longer unseen. Two new ones gave 89.5% (Verdaccio) and 94.8% (Vite) at first sight.
 - **Lean stays below 90%**: 88.7% over nine projects, 88.3% without the tuned ones. The rest needs Lean's own elaboration. If the project was built with Lake, freeCG now reads what the compiler found. The same files are then source and judge, so there is no accuracy figure for that. With a build that was out of date, none of 16,121 links was missing from a new one.
 - **Very large repositories:** the project that did not finish in 1.0 now takes 4 minutes and 14 GB. In projects where thousands of classes share method names, linking no longer takes quadratic time.
-- **VS Code** takes 26.8 s to index and 1.0 GB of disk, where 1.0 takes 48.1 s and 1.9 GB on the same quiet PC. An answer after an edit takes 2.4 s, before 2.6 s, and the first one 4.0 s, before 6.1 s. Such an edit needs more memory at its peak: 3.64 GB, before 3.12 GB. The tables of this report still show 1.0.
+- **VS Code** takes 26.8 s to index and 1.0 GB of disk, where 1.0 takes 48.1 s and 1.9 GB on the same quiet PC. An answer after an edit takes 2.4 s, before 2.6 s, and the first one 4.0 s, before 6.1 s. Such an edit needs more memory at its peak: 3.64 GB, before 3.12 GB.
 
 ### Acceptance of the open goals
 
