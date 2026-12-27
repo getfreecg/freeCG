@@ -9,6 +9,7 @@
 python baseline/agent-bench/run.py prepare TOOLS.json WORK_DIR [--repos gin,...]
 python baseline/agent-bench/run.py ask TOOLS.json WORK_DIR --out FILE [--repos ...]
     [--arms none,freecg,...] [--rounds 4] [--agent claude] [--model claude-opus-5-6] [--effort low]
+python baseline/agent-bench/run.py verify TOOLS.json WORK_DIR --questions baseline/agent-bench/changes.json
 python baseline/agent-bench/run.py report FILE
 
 `--questions FILE` replaces the default questions, for example with tuning.json
@@ -38,6 +39,17 @@ it from the project: {"shell": ["DIR", "NAME"], "rules": "AGENTS.md"}.
 "rule" is a line that the user would add to the rules of the agent.
 "repos" limits a tool to the repositories whose language it knows.
 
+A question with "fix" is a task: the agent changes the code. "commit" is then the commit
+before a real change, "fix" is that change, "setup" installs what the tests need, "tests" are
+the test files of the fix and "check" runs them. Changes of the agent to the folders in
+"clean" are dropped before, such as test data that a wrong file would spoil for all tests. The clone holds only the commit before the
+change, so that no agent finds the answer in the history. After the run the tests of the fix
+are put into the clone and run, and `named` is 1 if they pass. `patch` is what the agent
+changed. `lookup` counts shell commands that could have fetched the project from elsewhere.
+A task runs under Linux only, in `clean.sh`, for every agent. {repo}, {work} and {venv} are
+replaced in "setup" and "check". `verify` tests the checks themselves: each must fail before
+the real change and pass after it.
+
 Tokens are summed over all turns, including cache reads. `context` is the input
 of the last turn, which stays in the window. `named` is the share of the parts
 listed below that the answer mentions. They were chosen from the source, and
@@ -64,11 +76,12 @@ REPOS = {
                   ["Session", "SessionDelegate", "RequestInterceptor", "validate", "performSetupOperations", "URLRequestConvertible"]),
 }
 GRAPHS = re.compile(r"codegraph|spannercg|freecg|tectum", re.I)
+LOOKUP = re.compile(r"github\.com|\bcurl\b|\bwget\b|git (fetch|pull|clone)|(pip|npm|uv)\b.* (download|install|pack|view)|site-packages/(poetry|scrapy|sqlfluff)/", re.I)
 SHELLS = ("Bash", "PowerShell")
 CLEAN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "clean.sh")
 
 parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-parser.add_argument("action", choices=("prepare", "ask", "report"))
+parser.add_argument("action", choices=("prepare", "verify", "ask", "report"))
 parser.add_argument("paths", nargs="+")
 parser.add_argument("--questions")
 parser.add_argument("--repos")
@@ -81,16 +94,20 @@ parser.add_argument("--out")
 args = parser.parse_args()
 # Commits to use instead of the newest one, by repository.
 COMMITS = {}
+TASKS = {}
 if args.questions:
     with open(args.questions, encoding="utf-8") as file:
         given = json.load(file)
     REPOS = {name: (q["source"], q["question"], q["parts"]) for name, q in given.items()}
     COMMITS = {q["source"]: q["commit"] for q in given.values() if "commit" in q}
+    TASKS = {name: q for name, q in given.items() if "fix" in q}
 args.repos = args.repos or ",".join(REPOS)
 
 
 def folder(name):
     """Directory of the clone. The default questions have one repository each."""
+    if name in TASKS:
+        return name
     return REPOS[name][0].split("/")[1].lower()
 
 
@@ -110,6 +127,12 @@ def prepare(tools, work):
     for name in args.repos.split(","):
         source, _, parts = REPOS[name]
         origin = os.path.join(work, "origin", folder(name))
+        if name in TASKS and not os.path.isdir(origin):
+            os.makedirs(origin)
+            run(["git", "init", "-q", "-b", "main"], cwd=origin)
+            run(["git", "fetch", "-q", "--depth", "1", "https://github.com/" + source, TASKS[name]["commit"]], cwd=origin)
+            run(["git", "reset", "-q", "--hard", "FETCH_HEAD"], cwd=origin)
+            fetch_tests(name, os.path.join(work, "tests", name))
         if not os.path.isdir(origin):
             run(["git", "clone", "-q", "--depth", "1", "-c", "core.autocrlf=false", "https://github.com/" + source, origin])
             if source in COMMITS:
@@ -124,6 +147,8 @@ def prepare(tools, work):
             repo = os.path.join(work, arm, folder(name))
             if not os.path.isdir(repo):
                 run(["git", "clone", "-q", "-c", "core.autocrlf=false", "file:///" + origin.replace("\\", "/"), repo])
+                if name in TASKS:
+                    subprocess.run(["bash", "-ec", place(TASKS[name]["setup"], repo, work)], check=True, cwd=repo)
             if arm == "none" or os.path.exists(repo + ".json"):
                 continue
             command = [fill(part, repo, work) for part in tools[arm]["index"]]
@@ -138,6 +163,57 @@ def prepare(tools, work):
             json.dump({"seconds": took, "commit": run(["git", "rev-parse", "HEAD"], cwd=repo).strip()}, open(repo + ".json", "w"))
 
 
+def place(value, repo, work):
+    return fill(value, repo, work).replace("{venv}", repo + ".venv")
+
+
+def fetch_tests(name, into):
+    """The test files as the fix left them, outside of what an agent can see."""
+    task = TASKS[name]
+    whole = into + ".git"
+    os.makedirs(whole)
+    run(["git", "init", "-q"], cwd=whole)
+    run(["git", "fetch", "-q", "--depth", "1", "https://github.com/" + task["source"], task["fix"]], cwd=whole)
+    for path in task["tests"]:
+        target = os.path.join(into, path)
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        with open(target, "wb") as file:
+            file.write(subprocess.run(["git", "show", "FETCH_HEAD:" + path], cwd=whole, check=True, capture_output=True).stdout)
+
+
+def verify(work, arm):
+    """The check of each task must fail before the real change and pass after it."""
+    for name in args.repos.split(","):
+        repo = os.path.join(work, arm, folder(name))
+        reset(repo)
+        before = check(name, repo, work)
+        change = subprocess.run(["git", "archive", "FETCH_HEAD"], cwd=os.path.join(work, "tests", name + ".git"), check=True, capture_output=True).stdout
+        subprocess.run(["tar", "-x", "-C", repo], input=change, check=True)
+        after = check(name, repo, work)
+        last = lambda row: " | ".join(line for line in row["tests"].splitlines() if re.search(r"passed|failed|error", line))[-200:]
+        print(name, "ok" if after["passed"] and not before["passed"] else "BAD", "before:", last(before), "after:", last(after), flush=True)
+
+
+def reset(repo):
+    run(["git", "reset", "-q", "--hard"], cwd=repo)
+    run(["git", "clean", "-qfd"], cwd=repo)
+
+
+def check(name, repo, work):
+    """What the agent changed, and whether the tests of the fix pass with it."""
+    run(["git", "add", "-A"], cwd=repo)
+    patch = run(["git", "diff", "--cached", "HEAD"], cwd=repo)
+    for path in TASKS[name].get("clean", []):
+        run(["git", "reset", "-q"], cwd=repo)
+        run(["git", "clean", "-qfd", path], cwd=repo)
+        run(["git", "checkout", "-q", "--", path], cwd=repo)
+    shutil.copytree(os.path.join(work, "tests", name), repo, dirs_exist_ok=True)
+    done = subprocess.run(["bash", "-c", place(TASKS[name]["check"], repo, work)], cwd=repo, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                          encoding="utf-8", errors="replace", timeout=900)
+    reset(repo)
+    return dict(patch=patch, passed=done.returncode == 0, tests=(done.stdout + done.stderr)[-3000:])
+
+
 def mentions_graph(name, given, shell):
     return name in SHELLS and not shell and bool(GRAPHS.search(json.dumps(given)))
 
@@ -145,10 +221,15 @@ def mentions_graph(name, given, shell):
 def claude(question, repo, server, extra, path_env):
     """The command of the agent, its environment, and a reader of what it prints."""
     allowed = ["Read", "Grep", "Glob", "Agent", *extra["tools"]] + (["mcp__graph"] if server else [])
+    denied = "WebFetch,WebSearch" if extra["task"] else "Edit,Write,NotebookEdit,WebFetch,WebSearch"
+    if extra["task"]:
+        allowed += ["Edit", "Write", "Bash"]
     servers = {"graph": server} if server else {}
     command = ["claude", "-p", question, "--model", args.model, "--effort", args.effort, "--output-format", "stream-json", "--verbose",
                "--setting-sources", "", "--strict-mcp-config", "--mcp-config", json.dumps({"mcpServers": servers}),
-               "--no-session-persistence", "--allowedTools", ",".join(allowed), "--disallowedTools", "Edit,Write,NotebookEdit,WebFetch,WebSearch", *extra["rules"]]
+               "--no-session-persistence", "--allowedTools", ",".join(allowed), "--disallowedTools", denied, *extra["rules"]]
+    if extra["task"]:
+        command = ["bash", CLEAN, os.devnull, os.devnull, *command]
     env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDECODE", "CLAUDE_CODE_", "CLAUDE_EFFORT"))}
 
     def read(events):
@@ -184,7 +265,7 @@ def codex(question, repo, server, extra, path_env):
     off = [w for feature in ("apps", "plugins", "goals", "image_generation") for w in ("--disable", feature)]
     only = "enabled_tools = %s\n" % json.dumps(server["only"]) if server and server["only"] else ""
     graph = ["-c", "mcp_servers.graph={%s}" % (toml(server) + only).strip().replace("\n", ", ")] if server else []
-    command = ["bash", CLEAN, os.devnull, extra["rule"], "codex", "exec", "--json", "--ephemeral", "--ignore-user-config", "--ignore-rules", "-s", "read-only",
+    command = ["bash", CLEAN, os.devnull, extra["rule"], "codex", "exec", "--json", "--ephemeral", "--ignore-user-config", "--ignore-rules", "-s", *(["workspace-write", "-c", "sandbox_workspace_write.network_access=true"] if extra["task"] else ["read-only"]),
                "-m", args.model, "--effort", args.effort, "--no-read-memories", "--web-search", "disabled", *off, "-c", 'approval_policy="never"', *graph, question]
 
     def read(events):
@@ -213,7 +294,7 @@ def vibe(question, repo, server, extra, path_env):
     with open(config, "w", encoding="utf-8") as file:
         file.write('[[mcp_servers]]\nname = "graph"\ntransport = "stdio"\nstartup_timeout_sec = 30\ntool_timeout_sec = 300\n' + toml(server) if server else "")
     shutil.rmtree(out, ignore_errors=True)
-    off = [w for tool in ("write_file", "edit", "web_search") for w in ("--disabled-tools", tool)]
+    off = [w for tool in (("web_search",) if extra["task"] else ("write_file", "edit", "web_search")) for w in ("--disabled-tools", tool)]
     command = ["bash", CLEAN, config, extra["rule"], "vibe", "-p", question, "--model", args.model, "--thinking", args.effort, "--output", "streaming", "--output-dir", out,
                "--trust", "--auto-approve", *off]
 
@@ -239,7 +320,11 @@ AGENTS = {"claude": claude, "codex": codex, "vibe": vibe}
 def ask(tools, work, arm, name, number):
     repo = os.path.join(work, arm, folder(name))
     _, question, parts = REPOS[name]
-    extra, path_env, server = {"tools": [], "rules": [], "rule": os.devnull}, {}, None
+    extra, path_env, server = {"tools": [], "rules": [], "rule": os.devnull, "task": name in TASKS}, {}, None
+    if name in TASKS:
+        reset(repo)
+        path_env = {"PATH": os.path.join(repo + ".venv", "bin") + os.pathsep + os.environ["PATH"], "VIRTUAL_ENV": repo + ".venv",
+                    "FREECG_BENCH_HIDE": os.path.join(work, "tests") + " " + os.environ.get("FREECG_BENCH_HIDE", "")}
     shell = tools.get(arm, {}).get("shell")
     if "rule" in tools.get(arm, {}):
         extra["rule"] = repo + ".rule.md"
@@ -248,6 +333,8 @@ def ask(tools, work, arm, name, number):
         extra["rules"] = ["--append-system-prompt", tools[arm]["rule"]]
     if shell and args.agent != "claude":
         sys.exit("a tool that is a command works with Claude Code only")
+    if shell and name in TASKS:
+        sys.exit("a task works with MCP servers only")
     if shell:
         path_env = {**environment(tools[arm], repo, work), "PATH": fill(shell[0], repo, work) + os.pathsep + os.environ["PATH"]}
         extra["tools"] = ["Bash(%s:*)" % shell[1], "PowerShell(%s:*)" % shell[1]]
@@ -258,18 +345,25 @@ def ask(tools, work, arm, name, number):
         server = {"command": command[0], "args": command[1:], "env": environment(tools[arm], repo, work), "only": tools[arm].get("only")}
     command, env, read = AGENTS[args.agent](question, repo, server, extra, path_env)
     start = time.perf_counter()
-    done = subprocess.run(command, cwd=repo, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", timeout=1200)
+    done = subprocess.run(command, cwd=repo, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", timeout=1800)
     seconds = time.perf_counter() - start
     row = read([json.loads(line) for line in done.stdout.splitlines() if line.startswith("{")])
     if not row:
         sys.exit("%s %s failed: %s" % (arm, name, (done.stdout + done.stderr)[-1500:]))
-    if run(["git", "status", "--porcelain"], cwd=repo).strip():
+    if name in TASKS:
+        row.update(check(name, repo, work))
+    elif run(["git", "status", "--porcelain"], cwd=repo).strip():
         sys.exit("%s %s: the agent changed the clone" % (arm, name))
     calls, answer = row.pop("calls"), row.pop("answer")
     count = collections.Counter(tool for tool, _ in calls)
+    if name in TASKS:
+        named = float(row["passed"])
+        row["lookup"] = sum(tool == "Bash" and bool(LOOKUP.search(json.dumps(given))) for tool, given in calls)
+    else:
+        named = round(sum(p.lower() in answer.lower() for p in parts) / len(parts), 3)
     return dict(repo=name, arm=arm, round=number, seconds=round(seconds, 1), **row, calls=len(calls), reads=count["Read"], tools=dict(count),
                 outside=sum(mentions_graph(tool, given, shell) for tool, given in calls), trail=[[tool.rsplit("__", 1)[-1], given] for tool, given in calls],
-                named=round(sum(p.lower() in answer.lower() for p in parts) / len(parts), 3), answer=answer)
+                named=named, answer=answer)
 
 
 def report(rows):
@@ -301,6 +395,8 @@ else:
     tools, work = json.load(open(args.paths[0], encoding="utf-8")), os.path.abspath(args.paths[1])
     if args.action == "prepare":
         prepare(tools, work)
+    elif args.action == "verify":
+        verify(work, args.arms or "none")
     else:
         arms = args.arms.split(",") if args.arms else ["none", *tools]
         # Results are written after every run, so an interrupted one can go on.
@@ -318,5 +414,5 @@ else:
                     row = ask(tools, work, arm, name, number)
                     data["runs"].append(row)
                     json.dump(data, open(args.out, "w", encoding="utf-8"), indent=1)
-                    print({k: v for k, v in row.items() if k not in ("answer", "trail")}, flush=True)
+                    print({k: v for k, v in row.items() if k not in ("answer", "trail", "patch", "tests")}, flush=True)
         report(data["runs"])

@@ -5,22 +5,22 @@
 # license that can be found in the LICENSE file or at
 # https://opensource.org/licenses/MIT.
 
-# clean.sh CONFIG RULES COMMAND...: run Codex or Vibe under Linux without the rules, settings,
+# clean.sh CONFIG RULES COMMAND...: run Codex, Vibe or Claude Code under Linux without the rules, settings,
 # plugins and other projects of the user. They are hidden from this process only and the
 # login stays. CONFIG takes the place of ~/.vibe/config.toml, and RULES that of AGENTS.md in the
 # folder of the agent. Both can be /dev/null.
 #
 # The agent can run any command, so it can write only to the folder of its arm, to `cache` of
 # the work directory, to a /tmp and /dev/shm of its own and to the settings folders of Codex
-# and Vibe. Whatever it starts ends with it. An agent once installed packages into the account
-# of the user.
+# and the others. Whatever it starts ends with it. An agent once installed packages into the account
+# of the user. FREECG_BENCH_HIDE names more folders that the agent must not see.
 if [ -z "$FREECG_BENCH_INSIDE" ]; then
   FREECG_BENCH_INSIDE=1 exec unshare --map-current-user --keep-caps -m --pid --fork --kill-child --mount-proc bash "$0" "$@"
 fi
 set -e
 unset FREECG_BENCH_INSIDE
 config=$1 rules=$2; shift 2
-for folder in ~/src ~/.agents ~/.codex/plugins ~/.vibe/plugin-data; do
+for folder in ~/src ~/.agents ~/.codex/plugins ~/.vibe/plugin-data ~/.claude/{projects,plugins,skills,file-history} $FREECG_BENCH_HIDE; do
   [ -d "$folder" ] && mount -t tmpfs none "$folder"
 done
 for file in ~/.vibe/hooks.toml ~/.codex/config.toml; do
@@ -39,7 +39,7 @@ for file in ~/.vibe/AGENTS.md ~/.codex/AGENTS.md; do
 done
 case $PWD/ in /tmp/*) echo "the work directory cannot be below /tmp" >&2; exit 1 ;; esac
 keep=("$(readlink -f ..)")
-for folder in ../../cache ~/.codex ~/.vibe; do
+for folder in ../../cache ~/.codex ~/.vibe ~/.claude; do
   [ -d "$folder" ] && keep+=("$(readlink -f "$folder")")
 done
 for folder in "${keep[@]}"; do mount --rbind "$folder" "$folder"; done
