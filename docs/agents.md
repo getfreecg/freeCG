@@ -73,6 +73,14 @@ startup_timeout_sec = 30
 tool_timeout_sec = 300
 ```
 
+**Add this line to your instructions file as well**, for example `~/.vibe/AGENTS.md`. Vibe 3.2 tells the model only the name of the server, so it hardly uses freeCG without it. The line gives the exact call, which saves two steps in every session. `mcp_freecg` in it is `mcp_` and the `name` from above.
+
+```text
+To find or read code, call freeCG before grep or opening files. Skip the tool search and call it with run_typescript: `async function main() { return await tools.mcp_freecg.freecg_explore({query: "..."}); }`. The query is a question or up to 24 names of symbols and files, all in one. Make one freeCG call per script, as Vibe cuts off longer results. Answer as soon as you can. Use text search for logs, data and anything that is not code.
+```
+
+With it, Mistral used [50 to 71% fewer tokens](agent-tests.md) than without freeCG.
+
 ### Cursor and Gemini CLI
 
 ```json
@@ -114,7 +122,7 @@ freecg hooks install
 
 ## How the agent should use it
 
-The server already tells the agent to ask freeCG before it searches or reads files, but not every agent passes that on. Claude Code shows it all to the model. Codex 0.180 shows the first line, which says what to do from freeCG 2.2 on. From 2.5 on it also says how to call the tool, which saves Codex a step. Mistral Vibe 3.2 shows the name of the server and nothing else. **With Codex up to freeCG 2.1 and with Vibe, add the rule "freeCG first"**, or freeCG is hardly used. One line in the agent's instructions file, such as `AGENTS.md` or `CLAUDE.md`, decides it. Put it in your user-wide file for all projects, or in a repository for everyone who works there.
+The server already tells the agent to ask freeCG before it searches or reads files, but not every agent passes that on. Claude Code shows it all to the model. Codex 0.180 shows the first line, which says what to do from freeCG 2.2 on. From 2.5 on it also says how to call the tool, which saves Codex a step. Mistral Vibe 3.2 shows the name of the server and nothing else, so it needs [a line of its own](#mistral-vibe). With Codex up to freeCG 2.1, add the rule "freeCG first", or freeCG is hardly used. One line in the agent's instructions file, such as `AGENTS.md` or `CLAUDE.md`, decides it. Put it in your user-wide file for all projects, or in a repository for everyone who works there.
 
 **freeCG first.** For large or unfamiliar code:
 
@@ -130,7 +138,7 @@ Use freeCG for questions that span several files: how something works, who calls
 
 **No rule.** The agent follows the server's advice as it sees fit.
 
-[What Claude, Codex and Vibe save with freeCG](agent-tests.md)
+[Which agent saves how much with freeCG, and on what](agent-tests.md)
 
 ### Skills
 

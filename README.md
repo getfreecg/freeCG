@@ -42,7 +42,7 @@ Antigravity (not tried yet):
 agy plugin install https://github.com/getfreecg/freeCG/tree/main/plugin
 ```
 
-Mistral Vibe, in `~/.vibe/config.toml`. It also needs [one line in your instructions file](docs/agents.md#how-the-agent-should-use-it), or it hardly uses freeCG:
+Mistral Vibe, in `~/.vibe/config.toml`. It also needs [one line in your instructions file](docs/agents.md#mistral-vibe), or it hardly uses freeCG:
 
 ```toml
 [[mcp_servers]]
@@ -173,18 +173,21 @@ Where it finds less:
 
 We fixed mistakes in freeCG on many of these projects, so other code can score lower. In TypeScript and C++ about 40% of freeCG's links are in code that the compiler did not build, and they are not scored. [Rule, limits and every project](baseline/accuracy/README.md).
 
-**Agents spend less on code they do not know, for the same answer.** We compared three agents with and without freeCG 3.0, at low effort. On famous open-source projects it saves little or costs more, and we are [looking into why](docs/agent-tests.md#a-fault-found-after-these-runs). Your own code is closer to the first two columns:
+**Agents spend less for the same answer.** How much depends on the agent. We compared three with and without freeCG 3.0, at low effort. Your own code is closer to the first two columns, because no model has seen it:
 
 | Change with freeCG | Measured | Code newer than the model | Every caller of a function | Famous projects |
 | --- | --- | ---: | ---: | ---: |
-| Claude Code, Opus 5.6 | cost | **-34%** | **-36%** | **-6%** |
-| Codex, GPT-6.2 Sol | tokens | **-9%** | **-25%** | +7% |
-| Codex, GPT-6.3 Astra | tokens | +9% | **-15%** | +11% |
-| Mistral Vibe, Mistral 5 Flash | tokens | **-49%** | median **-19%** | +83% |
+| Claude Code, Opus 5.6 | cost | **-41%** | **-36%** | **-30%** |
+| Codex, GPT-6.2 Sol | tokens | **-20%** | **-25%** | **-6%** |
+| Codex, GPT-6.3 Astra | tokens | +16% | **-15%** | **-6%** |
+| Mistral Vibe, Mistral 5 Flash | tokens | **-71%** | **-38%** | **-50%** |
 
-- **As correct:** the answers named about as many of the expected parts as without freeCG, or more. For callers the TypeScript compiler was the judge: 97 to 100% found, with and without.
-- **High effort**, on the new code only: Claude cost 28% less and named more of the parts. Mistral used 48% fewer tokens. Sol used as many as before and Astra 52% more.
-- There were 1 to 4 runs per question, so small differences mean little. [Every result and the limits](docs/agent-tests.md)
+- **Claude Code gains on any code.** It was cheaper on every question.
+- **Mistral Vibe gains the most tokens**, but only with [our line in its instructions](docs/agents.md#mistral-vibe).
+- **Codex gains less**, because it already searches in few, large steps. Sol mostly saves. Astra saves on finding callers and is about even otherwise.
+- **As correct:** the answers named about as many of the expected parts as without freeCG. For callers the TypeScript compiler was the judge: 97 to 100% found, with and without.
+- **Changing code** is measured less well. Before the last fixes, Claude's runs on eight real bugs cost 11% less with freeCG, with 12 of 15 solved instead of 13.
+- There were 1 to 4 runs per question, so small differences mean little. [Every question, high effort and the limits](docs/agent-tests.md)
 
 **It is fast, also on large code.** Medians on an idle Windows PC, with freeCG 3.0:
 
