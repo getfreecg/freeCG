@@ -20,6 +20,7 @@ mod excerpt;
 mod flow;
 mod graph;
 mod named;
+mod passages;
 mod paths;
 mod rank;
 mod sections;
@@ -41,8 +42,8 @@ use std::{
     sync::{atomic::AtomicBool, Arc},
 };
 
-/// A shorter part of a file says too little.
-const LEAST: usize = 700;
+/// Room for the names at the end of the answer, next to a tenth of the whole.
+const ENDING: usize = 1500;
 /// Files that an answer to a question names without their source.
 const NEXT: usize = 20;
 /// Such a file needs this share of the best score.
@@ -279,6 +280,29 @@ pub fn run(
     let mut shown: Vec<usize> = Vec::new();
     let (mut partial, mut trimmed) = (0, false);
     let mut missed: Vec<String> = Vec::new();
+    let kept = ranked.order.len().min(passages::KEPT);
+    let mut texts: HashMap<usize, sections::Section> = HashMap::new();
+    if let Some(topic) = topic {
+        let order = &ranked.order[..ranked.order.len().min(most)];
+        let mut of = Vec::new();
+        for i in order {
+            g.check()?;
+            let file = &ranked.groups[*i].file;
+            of.push(passages::File {
+                symbols: g.catalog.in_file(file)?.to_vec(),
+                source: g.source(file)?,
+                // A file that the question names can lead without its words.
+                score: topic.score(file).max(0.1),
+            });
+        }
+        let room = (budget.total * 9 / 10).saturating_sub(size + ENDING);
+        let chosen = passages::divide(topic, &of, room, rank::about_tests(&query));
+        for ((i, file), chosen) in order.iter().zip(&of).zip(&chosen) {
+            if let Some(section) = files.passages(&file.symbols, chosen) {
+                texts.insert(*i, section);
+            }
+        }
+    }
     for i in &ranked.order {
         if shown.len() >= most {
             break;
@@ -292,34 +316,40 @@ pub fn run(
                 || flow.path.contains(&n.id)
                 || flow.unique.contains(&n.id)
         });
-        if !needed && size * 10 > budget.total * 9 {
+        if topic.is_none() && !needed && size * 10 > budget.total * 9 {
             continue;
         }
         let source = &g.source(&group.file)?;
         let left = budget.total.saturating_sub(size + 200);
-        // The best file may take more, since the answer is most likely there. The
-        // others take less, so that more of them fit.
-        let (whole_most, limit) = match topic {
-            None => (budget.per_file * 3, budget.per_file),
-            Some(_) if shown.is_empty() => (budget.per_file / 2, budget.per_file * 5 / 4),
-            Some(_) if shown.len() < 3 => (budget.per_file / 5, (budget.per_file / 5).max(LEAST)),
-            Some(_) => (budget.per_file / 5, (budget.per_file / 10).max(LEAST)),
-        };
+        let (whole_most, limit) = (budget.per_file * 3, budget.per_file);
         let (lines_most, units_most) = if ranked.central.contains(&group.file) {
             (280, left.min(budget.per_file * 3 / 2))
         } else {
             (220, whole_most)
         };
-        let (section, cost) = if let Some(section) = files.focused(nodes, source)? {
+        let (section, cost) = if topic.is_some() {
+            let section = match texts.remove(i) {
+                Some(section) => section,
+                None if !ranked.order[..kept].contains(i) => continue,
+                None if units(&source.text) <= passages::SMALL => files.whole(nodes, source),
+                None => {
+                    match files.parts(&group.file, nodes, source, left, passages::SMALL, true)? {
+                        Some((section, _)) => section,
+                        None => continue,
+                    }
+                }
+            };
+            partial += 1;
+            (section, 200)
+        } else if let Some(section) = files.focused(nodes, source)? {
             (section, 120)
         } else {
             let whole = source.lines() <= lines_most && units(&source.text) <= units_most;
             let section = if whole {
                 files.whole(nodes, source)
             } else {
-                let Some((section, more)) =
-                    files.parts(&group.file, nodes, source, left, limit, topic.is_some())?
-                else {
+                let found = files.parts(&group.file, nodes, source, left, limit, false)?;
+                let Some((section, more)) = found else {
                     continue;
                 };
                 trimmed |= more;

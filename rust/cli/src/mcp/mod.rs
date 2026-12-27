@@ -206,7 +206,8 @@ impl Server {
         match message["method"].as_str().unwrap_or_default() {
             "initialize" => {
                 self.client_roots = params["capabilities"].get("roots").is_some();
-                self.room = tools::room(params["clientInfo"]["name"].as_str().unwrap_or_default());
+                let client = params["clientInfo"]["name"].as_str().unwrap_or_default();
+                self.room = tools::room(client);
                 // An explicit --repo wins over the client's folder.
                 if self.repo.is_none() {
                     self.repo = params["rootUri"]
@@ -220,7 +221,7 @@ impl Server {
                         "protocolVersion": PROTOCOL,
                         "capabilities": {"tools": {}},
                         "serverInfo": {"name": "freecg", "version": env!("CARGO_PKG_VERSION")},
-                        "instructions": tools::INSTRUCTIONS,
+                        "instructions": tools::instructions(client),
                     }),
                 )
             }

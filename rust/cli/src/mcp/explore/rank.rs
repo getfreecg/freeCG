@@ -168,6 +168,11 @@ pub fn best_in(g: &Graph, file: &str, topic: &Topic) -> Outcome<Vec<Node>> {
     Ok(found.into_iter().map(|(_, n)| n).collect())
 }
 
+/// Whether tests are part of what a question asks for.
+pub fn about_tests(query: &str) -> bool {
+    regex!(r"(?i-u:\b(test|tests|testing|spec|verify|verifies)\b)").is_match(query)
+}
+
 pub fn rank(
     g: &Graph,
     query: &str,
@@ -245,8 +250,7 @@ pub fn rank(
     let asked: HashSet<&str> = (seeds.first.iter())
         .filter_map(|id| Some(graph.nodes.get(id)?.file.as_str()))
         .collect();
-    let about_tests = regex!(r"(?i-u:\b(test|tests|testing|spec|verify|verifies)\b)");
-    if !about_tests.is_match(query) {
+    if !about_tests(query) {
         let useful = |i: &usize| {
             let file = out.groups[*i].file.as_str();
             !low_value(file) || asked.contains(file)

@@ -90,6 +90,15 @@ def sections(text):
     return found
 
 
+def places(text, changed):
+    """The share of the places that the fix changed whose lines are in the answer."""
+    shown = collections.defaultdict(set)
+    for m in re.finditer(r"(?ms)^\*\*`([^`\n]+)`\*\*[^\n]*\n\n```[^\n]*\n(.*?)(?:^```$|\Z)", text):
+        shown[m[1]].update(int(n) for n in re.findall(r"(?m)^(\d+)\t", m[2]))
+    seen = [2 * len(shown[f] & set(range(a, b + 1))) >= b + 1 - a for f, ranges in changed.items() for a, b in ranges]
+    return sum(seen) / max(1, len(seen))
+
+
 def listed(text):
     """Files named without source at the end of an answer."""
     return set(re.findall(r"(?m)^- ([^`\n]+?)(?:: .*)?$", text.partition("**Not shown above")[2]))
@@ -145,6 +154,7 @@ def run(repo):
                                      first=first in expected, first_related=first in expected | also,
                                      share=sum(n for f, n in shown.items() if f in expected) / max(1, len(text)),
                                      share_related=sum(n for f, n in shown.items() if f in expected | also) / max(1, len(text)),
+                                     places=places(text, changed[q["id"]]) if q["id"] in changed else None,
                                      size=len(text), shown=list(shown), missed=sorted(expected - set(shown)), times=[]))
                 row = next(r for r in rows if (r["server"], r["id"]) == key)
                 if turn or args.repeat == 1:
@@ -159,26 +169,31 @@ def run(repo):
 
 def summary(rows):
     mean = lambda key: statistics.mean(float(r[key]) for r in rows)
+    placed = [r["places"] for r in rows if r["places"] is not None]
     times = sorted(t for r in rows for t in r["times"])
     return dict(questions=len(rows), recall=round(mean("recall"), 3), cut=round(mean("cut"), 3), named=round(mean("named"), 3), first=round(mean("first"), 3),
                 first_related=round(mean("first_related"), 3), share=round(mean("share"), 3),
-                share_related=round(mean("share_related"), 3), size=round(mean("size")),
+                share_related=round(mean("share_related"), 3), places=round(statistics.mean(placed), 3) if placed else 0, size=round(mean("size")),
                 p50=round(statistics.median(times), 1), p95=round(times[int(len(times) * .95)], 1))
 
 
 def report(rows):
     names = list(dict.fromkeys(r["server"] for r in rows))
     out = {}
-    print("%-28s %3s %6s %6s %6s %6s %6s %6s %6s %6s %7s %7s" % ("", "n", "recall", "cut", "named", "first", "+rel", "share", "+rel", "size", "p50", "p95"))
+    print("%-28s %3s %6s %6s %6s %6s %6s %6s %6s %6s %6s %7s %7s" % ("", "n", "recall", "cut", "named", "first", "+rel", "share", "+rel", "places", "size", "p50", "p95"))
     for field in ("split", "repository", "style"):
         for value in dict.fromkeys(r[field] for r in rows):
             for name in names:
                 s = summary([r for r in rows if r[field] == value and r["server"] == name])
                 out.setdefault(value, {})[name] = s
-                print("%-28s %3d %6.3f %6.3f %6.3f %6.3f %6.3f %6.3f %6.3f %6d %7.1f %7.1f" % ("%s %s" % (value, name), *s.values()))
+                print("%-28s %3d %6.3f %6.3f %6.3f %6.3f %6.3f %6.3f %6.3f %6.3f %6d %7.1f %7.1f" % ("%s %s" % (value, name), *s.values()))
     return out
 
 
+# The lines that each fix changed, by question and file.
+changed = {}
+for p in glob.glob(os.path.join(args.questions, "lines", "*.json")):
+    changed.update(json.load(open(p, encoding="utf8")))
 repos = [json.load(open(p, encoding="utf8")) for p in sorted(glob.glob(os.path.join(args.questions, "*.json"))) if not os.path.basename(p).startswith("results")]
 if args.calls:
     repo = next(r for r in repos if r["repository"] == "freecg")

@@ -44,7 +44,22 @@ pub struct Context<'a> {
     pub cancel: &'a AtomicBool,
 }
 
-pub const INSTRUCTIONS: &str = "Call freecg_explore before you search or read code: one call answers a question about it with current source.
+/// Codex shows the first line of the instructions and nothing else, until a script looks the
+/// tool up. Each step of Codex costs its whole context again. It used to save an answer, print
+/// the lines that it expected and come back for the others.
+const CODEX: &str = "Call tools.<this namespace>__freecg_explore({query}) before you search or read code. No need to look it up: query is a question or up to 24 names, and the answer is content[0].text. Print that text whole. It is cut to what matters, and filtering it only costs more steps. Then ask for everything that is still missing in one script, one query per file or topic.";
+
+pub fn instructions(client: &str) -> String {
+    match client {
+        "codex-mcp-client" => {
+            let rest = INSTRUCTIONS.split_once('\n').map_or("", |parts| parts.1);
+            format!("{CODEX}\n{rest}")
+        }
+        _ => INSTRUCTIONS.to_owned(),
+    }
+}
+
+const INSTRUCTIONS: &str = "Call freecg_explore before you search or read code: one call answers a question about it with current source.
 
 # freeCG - code intelligence over a local knowledge graph
 

@@ -290,3 +290,27 @@ best score. It never lost an expected file, but gained few outside of the tuning
 | old held-out | 0.732 to 0.740 | 3 | +7% |
 | fresh | 0.730 to 0.745 | 3 | +7% |
 | explore-eval | 0.900 to 0.908 | 2 | +7% |
+
+## The right lines
+
+The right file does not help much without the right lines. `lines.py` reads the diff of each
+fix and finds the places that it changed in the pinned commit. `places` in the results is the
+share of them whose lines are in the answer. `held-out` has it too, `held-out-3` not yet.
+
+An answer used to show the start or the best symbols of each file. Now the files are cut into
+functions, long ones into windows of 24 lines. The parts that fit the question best share the
+room, and each of the first ten files keeps at least one.
+
+| | n | places | recall | first | named | share | size | p50 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| tuning, 2.4.0 with #157 | 151 | 0.285 | 0.747 | 0.464 | 0.851 | 0.219 | 20004 | 63 ms |
+| tuning, new | 151 | 0.410 | 0.726 | 0.464 | 0.844 | 0.266 | 21771 | 67 ms |
+| old held-out, 2.4.0 with #157 | 151 | 0.250 | 0.696 | 0.424 | 0.844 | 0.178 | 19629 | 52 ms |
+| old held-out, new | 151 | 0.323 | 0.663 | 0.424 | 0.834 | 0.239 | 20956 | 53 ms |
+
+The weights were chosen on the tuning half, among about 30 settings, so the gain on the held-out
+half is the one to expect. Worse: fewer files are shown, and answers are 7 to 9% longer. On the
+nine questions of `agent-queries` recall fell from 0.648 to 0.611 and `named` from 0.815 to 0.704.
+
+Tried and not taken: a bonus for functions that the best parts call or are called by. It showed
+0.433 to 0.454 of the places on the tuning half, without it 0.466.

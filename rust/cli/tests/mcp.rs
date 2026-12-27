@@ -1012,3 +1012,41 @@ fn a_question_finds_the_file_that_a_like_commit_changed() {
     assert!(mcp.child.wait().unwrap().success());
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn a_question_gets_the_lines_that_answer_it() {
+    let root = std::env::temp_dir().join(format!("freecg-mcp-parts-{}", std::process::id()));
+    let (repo, cache) = (root.join("repo"), root.join("cache"));
+    fs::create_dir_all(&repo).unwrap();
+    fs::create_dir(&cache).unwrap();
+    assert!(git(&repo, &cache, &["init", "-q", "-b", "main"]));
+    // The answer is deep in one long function, and a test has the same words.
+    let mut code = "pub fn run_depot() {\n".to_owned();
+    code += &"    advance_the_clock();\n".repeat(400);
+    code += "    // A parcel over the weight limit is refused.\n    refuse_heavy();\n";
+    code += &"    advance_the_clock();\n".repeat(400);
+    code += "}\n\n#[cfg(test)]\nmod tests {\n    fn refuses_a_parcel_over_the_weight_limit() {\n";
+    code += &"        refuse_heavy(); // parcel weight limit\n".repeat(300);
+    code += "    }\n}\n";
+    fs::write(repo.join("depot.rs"), code).unwrap();
+    // It has no word of the question, but its path is in it.
+    fs::write(repo.join("van.rs"), "pub fn drive() {}\n").unwrap();
+    let mut mcp = Client::start(&repo, &cache, "direct");
+    mcp.request("initialize", json!({"capabilities": {}}));
+    let query = "where is a parcel refused that is over the weight limit";
+    let answer = mcp.ok("explore", json!({ "query": query }));
+    check_lines(&repo, &answer);
+    assert!(answer.contains("\n1\tpub fn run_depot() {"), "{answer}");
+    let (code, test) = (
+        answer.find("// A parcel over"),
+        answer.find("// parcel weight"),
+    );
+    assert!(code.is_some(), "{answer}");
+    assert!(test.is_none() || code < test, "{answer}");
+    let query = format!("{query} in van.rs");
+    let answer = mcp.ok("explore", json!({ "query": query }));
+    assert!(answer.contains("pub fn drive()"), "{answer}");
+    drop(mcp.input.take());
+    assert!(mcp.child.wait().unwrap().success());
+    fs::remove_dir_all(root).unwrap();
+}

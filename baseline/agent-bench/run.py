@@ -178,12 +178,13 @@ def toml(server):
 
 def codex(question, repo, server, extra, path_env):
     off = [w for feature in ("apps", "plugins", "goals", "image_generation") for w in ("--disable", feature)]
-    graph = ["-c", "mcp_servers.graph={%s}" % toml(server).strip().replace("\n", ", ")] if server else []
+    only = "enabled_tools = %s\n" % json.dumps(server["only"]) if server and server["only"] else ""
+    graph = ["-c", "mcp_servers.graph={%s}" % (toml(server) + only).strip().replace("\n", ", ")] if server else []
     command = ["bash", CLEAN, os.devnull, extra["rule"], "codex", "exec", "--json", "--ephemeral", "--ignore-user-config", "--ignore-rules", "-s", "read-only",
                "-m", args.model, "--effort", args.effort, "--no-read-memories", "--web-search", "disabled", *off, "-c", 'approval_policy="never"', *graph, question]
 
     def read(events):
-        calls, answer, usage = [], "", collections.Counter()
+        calls, answer, usage, sizes = [], "", collections.Counter(), []
         for event in events:
             item = event.get("item", {})
             if event["type"] == "turn.completed":
@@ -194,10 +195,12 @@ def codex(question, repo, server, extra, path_env):
                 answer = item["text"]
             elif item["type"] == "command_execution":
                 calls.append(("Bash", {"command": item["command"], "exit": item["exit_code"]}))
+                sizes.append(len(item.get("aggregated_output") or ""))
             elif item["type"] == "mcp_tool_call":
                 calls.append(("mcp__%s__%s" % (item["server"], item["tool"]), item["arguments"]))
+                sizes.append(sum(len(c.get("text", "")) for c in (item.get("result") or {}).get("content", [])))
         # The input holds what came from the cache.
-        return usage and answer and dict(answer=answer, cost=None, tokens=usage["input_tokens"] + usage["output_tokens"], context=None, calls=calls, usage=dict(usage))
+        return usage and answer and dict(answer=answer, cost=None, tokens=usage["input_tokens"] + usage["output_tokens"], context=None, calls=calls, sizes=sizes, usage=dict(usage))
     return command, {**os.environ, **path_env}, read
 
 
@@ -248,7 +251,7 @@ def ask(tools, work, arm, name, number):
             extra["rules"] = ["--append-system-prompt", file.read()]
     elif arm != "none":
         command = [fill(part, repo, work) for part in tools[arm]["serve"]]
-        server = {"command": command[0], "args": command[1:], "env": environment(tools[arm], repo, work)}
+        server = {"command": command[0], "args": command[1:], "env": environment(tools[arm], repo, work), "only": tools[arm].get("only")}
     command, env, read = AGENTS[args.agent](question, repo, server, extra, path_env)
     start = time.perf_counter()
     done = subprocess.run(command, cwd=repo, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", timeout=1200)

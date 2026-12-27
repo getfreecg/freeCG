@@ -2,17 +2,32 @@
 
 Does an agent answer the same question with less when it has freeCG? That depends on the agent.
 
-**This comparison is not finished.** Only Claude had the full test, with freeCG 1.0. Codex and Vibe had small trials with 2.2.0. All of them will get the same questions with version 3.0, and this page will then have one table.
+**This comparison is not finished.** Only Claude had the full test, with freeCG 1.0. Codex and Vibe had small trials. All of them will get the same questions with version 3.0, and this page will then have one table.
 
 | Agent and model, low effort | freeCG | Questions × runs | Tokens | Time | Tool calls | In short |
 | --- | --- | ---: | ---: | ---: | ---: | --- |
 | Claude Code, Opus 5.6 | 1.0 | 7 × 4 | **-21%** | **-28%** | **-68%** | Saves, and costs 40% less |
 | Mistral Vibe, Mistral 5 Flash | 2.2.0 | 4 × 3 | **-49%** | **-48%** | **-29%** | Saves, but needs a [rule](agents.md#how-the-agent-should-use-it) |
-| Codex, GPT-6.2 Sol | 2.2.0 | 4 × 2 | -8% | -4% | **-43%** | Fewer calls, no real saving |
+| Codex, GPT-6.2 Sol, on code it does not know | after 2.4.0 | 3 × 4 | **-21%** | -6% | **-22%** | Saves on two of three questions |
+| Codex, GPT-6.2 Sol, on raft and scrapy | after 2.4.0 | 4 × 4 | +3% | +2% | -9% | No gain on projects it knows by heart |
 
 Do not compare the rows with each other. The questions, the versions of freeCG and the number of runs differ. For Claude the changes are averaged per project, for the other two they come from the means below.
 
-## Codex and Vibe
+## Codex
+
+Codex already knows well-known projects. Its first search in scrapy names functions that it has not read yet, so there is little left to save. The code of freeCG is newer than the model, which is closer to your own project. We asked three questions about it: how something works, where something is checked, and what a change needs. Mean per question, 12 runs in each row:
+
+| Code that Codex does not know | Tokens | Tool calls | Seconds |
+| --- | ---: | ---: | ---: |
+| No freeCG | 110,004 | 5.3 | 25.9 |
+| freeCG after 2.4.0 | **86,835** | **4.1** | 24.4 |
+
+- Two changes made the difference. Codex is told how to call the tool without looking it up first, and an answer now has the parts of each file that fit the question best.
+- freeCG 2.4.0 did not save tokens on the same questions: 114,316 against 112,633 without it (9 runs each).
+- An earlier build of the same change gave -15% there and +8% on raft and scrapy (3 runs per question).
+- It is one project, and the one that freeCG is made in. The test of version 3.0 uses other projects.
+
+## Codex and Vibe, 2.2.0
 
 Four questions about raft and scrapy: how something works, what a change needs, and where a bug is. Mean per question:
 
