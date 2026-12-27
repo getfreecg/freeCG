@@ -2,24 +2,26 @@
 
 Is an answer cheaper with freeCG, and as correct? We asked three agents with four models, each with its own search and read tools, without freeCG and with it.
 
-| Change with freeCG, low effort | Measured | Code newer than the model | Every caller of a function | Famous projects |
-| --- | --- | ---: | ---: | ---: |
-| Claude Code, Opus 5.6 | cost | **-41%** | **-36%** | **-30%** |
-| Codex, GPT-6.2 Sol | tokens | **-20%** | **-25%** | **-6%** |
-| Codex, GPT-6.3 Astra | tokens | +16% | **-15%** | **-6%** |
-| Mistral Vibe, Mistral 5 Flash | tokens | **-71%** | **-38%** | **-50%** |
+| Change in cost with freeCG, low effort | Code newer than the model | Every caller of a function | Famous projects |
+| --- | ---: | ---: | ---: |
+| Claude Code, Opus 5.6 | **-41%** | **-36%** | **-30%** |
+| Mistral Vibe, Mistral 5 Flash | **-57%** | **-36%** | **-33%** |
+| Codex, GPT-6.2 Sol | **-7%** | **-36%** | +2% |
+| Codex, GPT-6.3 Astra | +30% | **-14%** | +19% |
 
-Codex and Vibe report no cost, so tokens stand in for it. The answers were about as complete with freeCG as without. Your own code is closer to the first two columns, because no model has seen it.
+Claude Code reports its cost. For Codex and Vibe a [script](../baseline/agent-bench/price.py) works it out from their tokens and the list prices of 27 December 2026. The answers were about as complete with freeCG as without. Your own code is closer to the first two columns, because no model has seen it.
 
 ## Is it worth it for you?
 
 - **Claude Code: yes, on any code.** It was cheaper on all nine questions, by 14 to 67%.
-- **Mistral Vibe: yes, with [our line in its instructions](agents.md#mistral-vibe).** It was cheaper on nine of ten questions, by 31 to 81%. Without the line it hardly uses freeCG, and with our earlier, shorter line it used 40% more tokens on famous projects.
-- **Codex with Sol: mostly.** It saved on six of ten questions, was even on Kiri, and used 14 to 26% more on Gin, VS Code and Tokio.
-- **Codex with Astra: for finding callers.** For questions about how code works it is about even: cheaper on five of ten, dearer on DeepInfer (+42%) and VS Code (+27%).
+- **Mistral Vibe: yes, with [our line in its instructions](agents.md#mistral-vibe).** It was cheaper on nine of ten questions, by 13 to 74%. Without the line it hardly uses freeCG, and with our earlier, shorter line it used 40% more tokens on famous projects.
+- **Codex with Sol: for finding callers.** For questions about how code works it costs about the same with freeCG: less on eight of ten questions, but 30 and 34% more on Gin and Tokio.
+- **Codex with Astra: only for finding callers.** It paid more on all ten questions about how code works, by 4 to 50%.
 - **For small lookups you need no tool.** If the agent knows the file, reading it is cheapest.
 
-**Why do they differ?** Without freeCG, Claude and Mistral search in many small steps, about 10 and 13 per question, and pay for the whole conversation again at each one. One answer of freeCG replaces most of them. Codex already packs its search into 2 to 5 larger steps, so there is less to save.
+**Why do they differ?** Without freeCG, Claude and Mistral search in many small steps, about 10 and 13 per question, and pay for the whole conversation again at each one. One answer of freeCG replaces most of them. Codex already packs its search into 2 to 5 larger steps, so there is less to save. It also reads old text again at a twentieth of the price of new text, and an answer of freeCG is new text.
+
+**Corrected on 27 December 2026.** This page first compared Codex and Vibe by all their tokens, as if text from the cache cost as much as new text. Codex looked better that way than it is: Sol 6 to 25% cheaper, and Astra 6 and 15% cheaper on two of three kinds of questions. The runs are the same. The tokens are still in the tables below.
 
 ## Questions about how code works, low effort
 
@@ -29,27 +31,27 @@ Codex and Vibe report no cost, so tokens stand in for it. The answers were about
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | Claude, Opus 5.6 | new | **-41%** | **-45%** | **-25%** | **-47%** | 40% → 38% |
 | | famous | **-30%** | **-21%** | **-28%** | **-67%** | 89% → 87% |
-| Codex, Sol | new | - | **-20%** | **-5%** | **-33%** | 10% → 6% |
-| | famous | - | **-6%** | **-8%** | **-31%** | 59% → **64%** |
-| Codex, Astra | new | - | +16% | +4% | **-12%** | 14% → **22%** |
-| | famous | - | **-6%** | **-3%** | **-32%** | 88% → **92%** |
-| Vibe, Mistral 5 Flash | new | - | **-71%** | **-45%** | **-81%** | 60% → **64%** |
-| | famous | - | **-50%** | **-17%** | **-73%** | 82% → **84%** |
+| Codex, Sol | new | **-7%** | **-20%** | **-5%** | **-33%** | 10% → 6% |
+| | famous | +2% | **-6%** | **-8%** | **-31%** | 59% → **64%** |
+| Codex, Astra | new | +30% | +16% | +4% | **-12%** | 14% → **22%** |
+| | famous | +19% | **-6%** | **-3%** | **-32%** | 88% → **92%** |
+| Vibe, Mistral 5 Flash | new | **-57%** | **-71%** | **-45%** | **-81%** | 60% → **64%** |
+| | famous | **-33%** | **-50%** | **-17%** | **-73%** | 82% → **84%** |
 
-Each question on its own, cost for Claude and tokens for the others:
+The cost of each question on its own:
 
 | | Claude | Codex, Sol | Codex, Astra | Mistral |
 | --- | ---: | ---: | ---: | ---: |
-| UI SDK (new) | **-30%** | **-30%** | +3% | **-59%** |
-| DeepInfer (new) | - | **-29%** | +42% | **-72%** |
-| Kiri (new) | **-51%** | **-1%** | +1% | **-81%** |
-| VS Code | **-14%** | +21% | +27% | **-79%** |
-| Excalidraw | **-33%** | **-23%** | +7% | **-61%** |
-| Django | **-16%** | **-27%** | **-23%** | **-31%** |
-| Tokio | **-16%** | +26% | **-4%** | **-81%** |
-| OkHttp | **-67%** | **-40%** | **-17%** | **-51%** |
-| Gin | **-15%** | +14% | **-5%** | +25% |
-| Alamofire | **-46%** | **-16%** | **-26%** | **-74%** |
+| UI SDK (new) | **-30%** | **-22%** | +21% | **-38%** |
+| DeepInfer (new) | - | +5% | +50% | **-63%** |
+| Kiri (new) | **-51%** | **-3%** | +19% | **-71%** |
+| VS Code | **-14%** | **-17%** | +34% | **-74%** |
+| Excalidraw | **-33%** | **-6%** | +20% | **-47%** |
+| Django | **-16%** | **-2%** | +9% | **-17%** |
+| Tokio | **-16%** | +34% | +13% | **-68%** |
+| OkHttp | **-67%** | **-15%** | +47% | **-13%** |
+| Gin | **-15%** | +30% | +4% | +47% |
+| Alamofire | **-46%** | **-9%** | +4% | **-60%** |
 
 Claude named fewer parts on VS Code (92% → 79%) and UI SDK (50% → 33%). One or two names were missing in some answers, and some answers without freeCG missed the same ones. freeCG tells the agent to answer once it has enough, which may be a part of it.
 
@@ -60,9 +62,9 @@ A script picked functions of TypeORM and VS Code at random, and the TypeScript c
 | | Functions × runs | Without | With | Change | Callers found, without → with |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Claude, Opus 5.6 | 8 × 2 | $0.19 | $0.12 | **-36%** | 100% → 100% |
-| Codex, Sol | 7 × 1 | 58,477 | 43,928 | **-25%** | 97% → **100%** |
-| Codex, Astra | 7 × 1 | 39,576 | 33,603 | **-15%** | 100% → 100% |
-| Vibe, Mistral 5 Flash | 7 × 1, with freeCG 7 × 2 | 102,760 | 63,272 | **-38%** | 97% → 97% |
+| Codex, Sol | 7 × 1 | $0.025 | $0.016 | **-36%** | 97% → **100%** |
+| Codex, Astra | 7 × 1 | $0.067 | $0.057 | **-14%** | 100% → 100% |
+| Vibe, Mistral 5 Flash | 7 × 1, with freeCG 7 × 2 | $0.0056 | $0.0036 | **-36%** | 97% → 97% |
 
 Claude and Codex ran this before the last fixes below, Mistral with them.
 
@@ -86,9 +88,9 @@ Only the new projects, four runs per question and arm, with 3.0.0-rc.1 from befo
 | | Cost | Tokens | Time | Tool calls | Expected parts named, without → with |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Claude, Opus 5.6 | **-28%** | **-28%** | **-16%** | **-33%** | 38% → **52%** |
-| Codex, Sol | - | -2% | -5% | **-12%** | 11% → 11% |
-| Codex, Astra | - | +52% | +8% | +63% | 20% → 18% |
-| Vibe, Mistral 5 Flash | - | **-48%** | -6% | **-61%** | 68% → **74%** |
+| Codex, Sol | -6% | -2% | -5% | **-12%** | 11% → 11% |
+| Codex, Astra | +24% | +52% | +8% | +63% | 20% → 18% |
+| Vibe, Mistral 5 Flash | **-32%** | **-48%** | -6% | **-61%** | 68% → **74%** |
 
 Claude and Vibe save at high effort too. Astra looks further with freeCG and pays for it.
 
@@ -113,7 +115,7 @@ Claude and Vibe save at high effort too. Astra looks further with freeCG and pay
 - Four runs per question and arm, eight for Tokio without freeCG. A change is taken from the medians of each question and then averaged over the questions. A single run varies a lot. **Changes below about 10% mean little.**
 - **The famous questions are no longer untouched.** We read the runs of all seven to find out what went wrong, and two fixes came straight from Tokio and Django. The three new projects were not used for a fix of the program, but the line for Vibe was chosen on all ten questions.
 - **Expected parts** are names that a good answer should mention, chosen from the source before any run. They show whether an answer is complete, not whether each statement is right.
-- **Tokens** are all text that the model reads and writes, including text it reads again from its cache.
+- **Tokens** are all text that the model reads and writes, including text it reads again from its cache. That text is 8 to 20 times cheaper than new text, so tokens and cost can point in different directions.
 - The question about DeepInfer is missing for Claude. Its safety filter stopped it, with freeCG and without.
 
 The [script](../baseline/agent-bench/run.py) asks all three agents. Raw data: [these runs](../baseline/final/agents-3.0-fixed.json.gz), [the real changes](../baseline/final/changes-3.0.json.gz) and [those of 3.0.0-rc.1, high effort and callers](../baseline/final/agents-3.0.json.gz). [The test of 1.0](release-candidate.md#agent-benchmark) also has other tools, and results of earlier versions are in the [history](history.md).

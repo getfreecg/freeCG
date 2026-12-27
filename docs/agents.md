@@ -79,7 +79,7 @@ tool_timeout_sec = 300
 To find or read code, call freeCG before grep or opening files. Skip the tool search and call it with run_typescript: `async function main() { return await tools.mcp_freecg.freecg_explore({query: "..."}); }`. The query is a question or up to 24 names of symbols and files, all in one. Make one freeCG call per script, as Vibe cuts off longer results. Answer as soon as you can. Use text search for logs, data and anything that is not code.
 ```
 
-With it, Mistral used [50 to 71% fewer tokens](agent-tests.md) than without freeCG.
+With it, Mistral cost [33 to 57% less](agent-tests.md) than without freeCG.
 
 ### Cursor and Gemini CLI
 

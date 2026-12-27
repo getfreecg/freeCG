@@ -262,7 +262,7 @@ function bars(caption, rows, tools) {
 function home() {
   const accuracy = table('Language (projects)', 'freeCG correct', 'freeCG found', 'CodeGraph found');
   const speed = table('freeCG', 'SpannerCG', 'CodeGraph');
-  const agent = table('Change with freeCG', 'Measured');
+  const agent = table('Change in cost with freeCG, low effort');
   const languages = accuracy.map((r) => {
     const [, name, count] = r['Language (projects)'].match(/^(.*?) \((.*)\)$/);
     const other = /\d/.test(r['CodeGraph found']);
@@ -275,9 +275,9 @@ function home() {
     ['Claude Code, Opus 5.6', 'Code newer than the model', 'cost', 'Claude, code newer than the model'],
     ['Claude Code, Opus 5.6', 'Every caller of a function', 'cost', 'Claude, every caller of a function'],
     ['Claude Code, Opus 5.6', 'Famous projects', 'cost', 'Claude, famous projects'],
-    ['Mistral Vibe, Mistral 5 Flash', 'Code newer than the model', 'tokens', 'Mistral, code newer than the model'],
+    ['Mistral Vibe, Mistral 5 Flash', 'Code newer than the model', 'cost', 'Mistral, code newer than the model'],
   ].map(([name, column, label, what]) => {
-    const change = row(agent, 'Change with freeCG', name)[column];
+    const change = row(agent, 'Change in cost with freeCG, low effort', name)[column];
     if (!change.startsWith('-')) throw new Error(`README.md: ${name}, ${column} did not go down`);
     return `<div><b>${escape(change)}</b>${label}<small>${what}</small></div>`;
   });
