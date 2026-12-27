@@ -11,7 +11,7 @@ use super::{
     graph::{callable, Source},
 };
 use freecg_overlay::catalog::{Symbol, Topic};
-use std::{cmp::Reverse, rc::Rc};
+use std::{cmp::Reverse, collections::HashMap, rc::Rc};
 
 /// A function of so many lines is one part.
 const WHOLE: u32 = 40;
@@ -93,6 +93,7 @@ fn cut<'s>(symbols: &'s [Symbol], excerpt: &Excerpt) -> Vec<Part<'s>> {
 
 /// A file that an answer can show.
 pub struct File {
+    pub path: String,
     pub symbols: Vec<Symbol>,
     pub source: Rc<Source>,
     /// How well it fits the question, up to 1.
@@ -145,6 +146,41 @@ impl<'s> Chosen<'s> {
     }
 }
 
+/// The best parts for the question and, if it asks for several things, for one of them.
+fn combined<'s>(
+    topic: &Topic,
+    each: &[Topic],
+    file: &'s File,
+    excerpt: &Excerpt,
+    tests: bool,
+) -> Vec<Part<'s>> {
+    let mut own = scored(topic, file, excerpt, tests);
+    if each.is_empty() {
+        return own;
+    }
+    let sum = |t: &Topic| {
+        t.words
+            .iter()
+            .map(|w| w.1)
+            .sum::<f64>()
+            .max(f64::MIN_POSITIVE)
+    };
+    let mut gain: HashMap<u32, f64> = HashMap::new();
+    for t in each {
+        let fits = t.score(&file.path);
+        for p in scored(t, file, excerpt, tests) {
+            let best = gain.entry(p.start).or_default();
+            *best = best.max(p.score / sum(t) * fits);
+        }
+    }
+    let all = sum(topic);
+    for p in &mut own {
+        p.score += all * gain.get(&p.start).copied().unwrap_or(0.0);
+    }
+    own.sort_by(|a, b| b.score.total_cmp(&a.score));
+    own
+}
+
 fn scored<'s>(topic: &Topic, file: &'s File, excerpt: &Excerpt, tests: bool) -> Vec<Part<'s>> {
     let mut parts = cut(&file.symbols, excerpt);
     let lines = topic.lines(&file.source.text);
@@ -179,9 +215,16 @@ pub fn kept(room: usize) -> usize {
     (room / SHARE).clamp(1, KEPT)
 }
 
-/// Give `room` to the best parts of all files, which come best first. The first files keep a
+/// Give `room` to the best parts of all files, which come best first. `each` are the things that
+/// the question asks for, if there are several. The first files keep a
 /// small part each.
-pub fn divide<'s>(topic: &Topic, files: &'s [File], room: usize, tests: bool) -> Vec<Chosen<'s>> {
+pub fn divide<'s>(
+    topic: &Topic,
+    each: &[Topic],
+    files: &'s [File],
+    room: usize,
+    tests: bool,
+) -> Vec<Chosen<'s>> {
     let mut out: Vec<Chosen> = Vec::new();
     let mut parts: Vec<(usize, Part)> = Vec::new();
     let mut left = room;
@@ -192,7 +235,7 @@ pub fn divide<'s>(topic: &Topic, files: &'s [File], room: usize, tests: bool) ->
             of: vec![],
             used: 0,
         };
-        let mut own = scored(topic, file, &chosen.excerpt, tests);
+        let mut own = combined(topic, each, file, &chosen.excerpt, tests);
         if i < kept(room) {
             // Without a word of the question the file is there for another reason.
             left -= match own.first() {

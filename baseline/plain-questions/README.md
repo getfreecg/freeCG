@@ -319,3 +319,32 @@ nine questions of `agent-queries` recall fell from 0.648 to 0.611 and `named` fr
 
 Tried and not taken: a bonus for functions that the best parts call or are called by. It showed
 0.433 to 0.454 of the places on the tuning half, without it 0.466.
+
+Also not taken: ordering the files by their best part next to their words. The best of eight
+settings put a right file first in 73 of the 151 tuning questions instead of 70, which can be
+chance. Of these questions, 120 get a right file, 95 of them among the first three. The file that
+comes first instead is often a neighbour of the right one.
+
+## Questions that ask for several things
+
+Agents often ask for three or four things in one query: "how is A done, where is B checked, C?".
+The words of all parts together hide the file that fits one of them. From three parts on, freeCG
+now also ranks the files for each part and lifts the best ones. `several.py` joins each three
+questions about one repository to test this.
+
+| | n | recall | first | named | places | size | p50 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| tuning joined, 2.5.0 | 45 | 0.450 | 0.467 | 0.680 | 0.125 | 22218 | 154 ms |
+| tuning joined, new | 45 | 0.558 | 0.578 | 0.744 | 0.164 | 22220 | 177 ms |
+| old held-out joined, 2.5.0 | 44 | 0.455 | 0.568 | 0.663 | 0.136 | 21571 | 117 ms |
+| old held-out joined, new | 44 | 0.467 | 0.614 | 0.675 | 0.173 | 21617 | 140 ms |
+| tuning, 2.5.0 | 151 | 0.714 | 0.464 | 0.844 | 0.410 | 21780 | 72 ms |
+| tuning, new | 151 | 0.712 | 0.457 | 0.846 | 0.406 | 21782 | 75 ms |
+| old held-out, 2.5.0 | 151 | 0.650 | 0.424 | 0.824 | 0.324 | 20967 | 61 ms |
+| old held-out, new | 151 | 0.646 | 0.424 | 0.824 | 0.324 | 20972 | 62 ms |
+| agent-queries, 2.5.0 | 9 | 0.556 | 0.556 | 0.648 | | 21324 | 76 ms |
+| agent-queries, new | 9 | 0.611 | 0.556 | 0.889 | | 21472 | 86 ms |
+
+The settings were chosen on the tuning half. Worse: a single question with two commas or more is
+taken for several, which costs the figures of single questions 0.004 at most in recall and places.
+#61 is still open: `node_id` is not shown for its question.

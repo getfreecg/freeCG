@@ -176,6 +176,15 @@ pub fn sort<T>(items: &mut [T], mut compare: impl FnMut(&T, &T) -> Ordering) {
     }
 }
 
+/// The parts of a question that asks for several things.
+pub fn clauses(query: &str) -> Vec<&str> {
+    let parts = query.split([',', ';', ':', '(', ')', '?']);
+    parts
+        .filter(|p| freecg_overlay::catalog::words::subject(p).len() >= 2)
+        .take(6)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -269,5 +278,14 @@ mod tests {
         ] {
             assert!(!lists_symbols(query), "{query}");
         }
+    }
+
+    #[test]
+    fn splits_a_question_about_several_things() {
+        let found = clauses(
+            "How is a parcel weighed, where are labels printed; van routes planned, tests?",
+        );
+        assert_eq!(found.len(), 3, "{found:?}");
+        assert_eq!(clauses("why does the printer jam").len(), 1);
     }
 }
