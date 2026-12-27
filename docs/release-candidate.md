@@ -38,6 +38,7 @@ This report is about 1.0. Work for 1.1 on 23 December 2026 changed these points,
 - **2.3.0** followed on the same day. Large projects are updated faster after an edit that changes or removes code or comments. [What changed](https://github.com/getfreecg/freeCG/releases/tag/v2.3.0). The same drills pass with its published archives on Windows and Linux, upgraded from 2.2.0. On macOS and ARM Linux nothing was tried by hand.
 - **2.4.0** followed on the same day. It reads CUDA and Metal, shows matching code outside of functions, and updates large PHP projects faster. [What changed](https://github.com/getfreecg/freeCG/releases/tag/v2.4.0). The same drills pass with its published archives on Windows and Linux, upgraded from 2.3.0. On macOS and ARM Linux nothing was tried by hand.
 - [Speed and memory against 1.0](../PROGRESS.md).
+- **2.5.0** followed on 2026-12-27. Answers show more of the lines that matter, and agents can take their first index from the team server. [What changed](https://github.com/getfreecg/freeCG/releases/tag/v2.5.0). The same drills passed from 2.4.0 to 2.5.0 and back, on Windows and Linux.
 
 ### Acceptance of the open goals
 
