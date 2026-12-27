@@ -1,0 +1,38 @@
+{
+ "freecg-edit": {
+  "source": "getfreecg/freeCG",
+  "commit": "3e25e8f73fbad2ff839cd9d78d90991991fe7bda",
+  "question": "How does an edit to a file reach the next answer of the MCP server without indexing the whole project again?",
+  "parts": [
+   "projects.rs",
+   "refresh",
+   "sync",
+   "derive",
+   "Overlay"
+  ]
+ },
+ "freecg-access": {
+  "source": "getfreecg/freeCG",
+  "commit": "3e25e8f73fbad2ff839cd9d78d90991991fe7bda",
+  "question": "Where does the team server check that a user may read a project before it answers or sends the index?",
+  "parts": [
+   "principal",
+   "FREECG_GRANTS",
+   "Policy",
+   "network.rs",
+   "store.rs"
+  ]
+ },
+ "freecg-limit": {
+  "source": "getfreecg/freeCG",
+  "commit": "3e25e8f73fbad2ff839cd9d78d90991991fe7bda",
+  "question": "I want each call of the explore tool to accept a limit for the length of its answer. What must I change?",
+  "parts": [
+   "room",
+   "Budget",
+   "tools.rs",
+   "mcp/explore/mod.rs",
+   "maxFiles"
+  ]
+ }
+}

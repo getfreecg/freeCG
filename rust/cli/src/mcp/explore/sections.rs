@@ -12,10 +12,12 @@ use super::{
     excerpt::Excerpt,
     flow::Flow,
     graph::{callable, inherits, Graph, Node, Source},
+    passages::Chosen,
     rank::Ranked,
     text::space,
 };
 use freecg_contracts::Direction::{Incoming, Outgoing};
+use freecg_overlay::catalog::Symbol;
 use std::{
     cmp::Reverse,
     collections::{HashMap, HashSet},
@@ -312,6 +314,21 @@ impl Files<'_> {
             body: lines.join("\n"),
             missed: vec![],
         }))
+    }
+
+    /// The best parts for a question, which can be in symbols that the search did not find.
+    pub fn passages(&self, symbols: &[Symbol], chosen: &Chosen) -> Option<Section> {
+        let body = chosen.excerpt.text(symbols, 2);
+        if !chosen.shows() {
+            return None;
+        }
+        let names = chosen.of.iter();
+        let names = distinct(names.map(|n| format!("{}({})", n.name, n.shown_kind())));
+        Some(Section {
+            heading: heading(&names, self.budget.names),
+            body,
+            missed: vec![],
+        })
     }
 
     pub fn whole(&self, nodes: &[Node], source: &Source) -> Section {

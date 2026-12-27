@@ -27,7 +27,8 @@ after `npm ci` and `npm run build`.
 Measures: `recall` is the share of the expected files whose source is shown,
 `first` tells whether the first file is an expected one, and `share` is the part
 of all returned characters in expected files. `+rel` also accepts the files
-under `also`. The size is in characters, the times are in milliseconds.
+under `also`. `places` is the share of the places changed by the real fix whose lines are
+shown, for questions with a file in `lines` (see [plain-questions](../plain-questions/README.md#the-right-lines)). The size is in characters, the times are in milliseconds.
 
 `--calls baseline/agent-sessions/a.json` replays captured agent calls instead
 and lists the files that one build shows and another does not.
