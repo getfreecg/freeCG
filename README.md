@@ -199,7 +199,7 @@ The same test with each tool. Tectum knows the language of two of the projects:
 
 Over all seven projects the answers named 86% to 89% of the expected parts, with and without a tool. [Every project and the limits](docs/release-candidate.md#agent-benchmark).
 
-This is Claude with freeCG 1.0. In small trials with 2.2.0, Mistral Vibe used about half the tokens and time, and Codex made fewer calls but did not really save tokens. [Claude, Codex and Vibe](docs/agent-tests.md)
+This is Claude with freeCG 1.0. In small trials, Mistral Vibe used about half the tokens and time with 2.2.0. Codex used 21% fewer tokens with 2.5.0 on code that it does not know, and saved nothing on well-known projects. [Claude, Codex and Vibe](docs/agent-tests.md)
 
 **It is fast, also on large code.** Medians of five rounds on an idle Windows PC:
 
