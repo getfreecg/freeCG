@@ -63,8 +63,8 @@ used up now.
 ## The third held-out set
 
 120 more questions (`"split": "held-out-3"`) from twelve other repositories, for the ranking of
-3.0. Collected on 2026-12-24 with the same script and rules. **Not used yet.** No version of
-freeCG was run on it.
+3.0. Collected on 2026-12-24 with the same script and rules, and scored once, on 2026-12-27, when
+that ranking was final. It is used up now. [Result](#the-third-held-out-set-scored).
 
 | Language | repository | plain | mixed | names |
 | --- | --- | --- | --- | --- |
@@ -295,7 +295,7 @@ best score. It never lost an expected file, but gained few outside of the tuning
 
 The right file does not help much without the right lines. `lines.py` reads the diff of each
 fix and finds the places that it changed in the pinned commit. `places` in the results is the
-share of them whose lines are in the answer. `held-out` has it too, `held-out-3` not yet.
+share of them whose lines are in the answer. `held-out` and `held-out-3` have it too.
 
 An answer used to show the start or the best symbols of each file. Now the files are cut into
 functions, long ones into windows of 24 lines. The parts that fit the question best share the
@@ -348,3 +348,22 @@ questions about one repository to test this.
 The settings were chosen on the tuning half. Worse: a single question with two commas or more is
 taken for several, which costs the figures of single questions 0.004 at most in recall and places.
 #61 is still open: `node_id` is not shown for its question.
+
+## The third held-out set, scored
+
+One run on 2026-12-27 with the ranking for 3.0 (b22db73), next to 2.0.3, which is from before the
+work on it. The clones had the last 4,000 commits or more. `results-held-out-3.json` has each question.
+
+| | n | places | recall | first | named | share | size | no expected file |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2.0.3 | 120 | 0.204 | 0.599 | 0.275 | 0.738 | 0.129 | 20883 | 41 |
+| 2.5.0 | 120 | 0.290 | 0.634 | 0.333 | 0.772 | 0.183 | 21676 | 36 |
+| for 3.0 | 120 | 0.290 | 0.634 | 0.333 | 0.772 | 0.183 | 21673 | 36 |
+
+Paired, by sign flips, from 2.0.3 to 3.0: the changed places are shown better in 26 questions and
+worse in 12 (p 0.01). Recall is 12 up and 9 down, the first file 12 up and 5 down, and both can be
+chance (p 0.2 and 0.1). These questions are harder than the sets before: the projects are larger,
+and 60 of them have no name from the code. Of those 60, 18% get a right file first, as in 2.0.3.
+
+The run was repeated once with the same programs, only to add `places`: GitHub had refused one of the
+diffs, which stopped the script. No other figure changed.
