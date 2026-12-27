@@ -9,8 +9,13 @@
 # plugins and other projects of the user. They are hidden from this process only and the
 # login stays. CONFIG takes the place of ~/.vibe/config.toml, and RULES that of AGENTS.md in the
 # folder of the agent. Both can be /dev/null.
+#
+# The agent can run any command, so it can write only to the folder of its arm, to `cache` of
+# the work directory, to a /tmp and /dev/shm of its own and to the settings folders of Codex
+# and Vibe. Whatever it starts ends with it. An agent once installed packages into the account
+# of the user.
 if [ -z "$FREECG_BENCH_INSIDE" ]; then
-  FREECG_BENCH_INSIDE=1 exec unshare --map-current-user --keep-caps -m bash "$0" "$@"
+  FREECG_BENCH_INSIDE=1 exec unshare --map-current-user --keep-caps -m --pid --fork --kill-child --mount-proc bash "$0" "$@"
 fi
 set -e
 unset FREECG_BENCH_INSIDE
@@ -32,4 +37,28 @@ for file in ~/.vibe/AGENTS.md ~/.codex/AGENTS.md; do
   esac
   cmp -s "$file" "$rules" || [ ! -s "$file" ] || { echo "$file is not hidden" >&2; exit 1; }
 done
+case $PWD/ in /tmp/*) echo "the work directory cannot be below /tmp" >&2; exit 1 ;; esac
+keep=("$(readlink -f ..)")
+for folder in ../../cache ~/.codex ~/.vibe; do
+  [ -d "$folder" ] && keep+=("$(readlink -f "$folder")")
+done
+for folder in "${keep[@]}"; do mount --rbind "$folder" "$folder"; done
+own=(/tmp)
+[ -d /dev/shm ] && own+=("$(readlink -f /dev/shm)")
+for folder in "${own[@]}"; do mount -t tmpfs none "$folder"; done
+while read -r _ _ _ _ point options _; do
+  for folder in "${keep[@]}" "${own[@]}" /proc; do
+    [[ $point == "$folder" || $point == "$folder"/* ]] && continue 2
+  done
+  # The kernel wants the flags that the mount has already.
+  flags=$(tr , '\n' <<< "$options" | grep -xE 'nosuid|nodev|noexec|noatime|nodiratime|relatime' | paste -sd,)
+  point=$(printf %b "$point")
+  # One mount can hide another, which cannot be reached then.
+  mount -o "remount,bind,ro${flags:+,$flags}" "$point" 2>/dev/null || [ ! -w "$point" ] ||
+    { echo "$point is not read-only" >&2; exit 1; }
+done < <(cat /proc/self/mountinfo)
+for folder in ~ ../.. /var/tmp; do
+  if touch "$folder/.freecg-bench" 2>/dev/null; then echo "$folder is not read-only" >&2; exit 1; fi
+done
+cd "$PWD"
 exec setpriv --ambient-caps -all --inh-caps -all "$@"
