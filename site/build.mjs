@@ -36,7 +36,7 @@ const GROUPS = [
   ]],
   ['Results', [
     ['accuracy', 'Accuracy', 'baseline/accuracy/README.md', 'How the links of freeCG, SpannerCG and CodeGraph were compared with compilers, for every project.'],
-    ['agent-tests', 'Claude, Codex and Vibe', 'docs/agent-tests.md', 'What Claude Code, Codex and Mistral Vibe spend on a question with and without freeCG.'],
+    ['agent-tests', 'Claude, Codex and Vibe', 'docs/agent-tests.md', 'What Claude Code, Codex and Mistral Vibe spend on a question with and without freeCG, at low and high effort.'],
     ['report', 'Speed and agent tests', 'docs/release-candidate.md', 'Speed and memory of freeCG, what agents save with it, and the team server under load.'],
     ['explore', 'Finding the right files', 'baseline/explore-eval/README.md', '98 questions about nine repositories, and which files freeCG showed.'],
     ['codegraphcontext', 'CodeGraphContext', 'baseline/codegraphcontext/README.md', 'freeCG compared with CodeGraphContext on 127 projects.'],
@@ -232,7 +232,7 @@ function table(...wanted) {
   for (const token of marked.lexer(read('README.md'))) {
     if (token.type !== 'table') continue;
     const header = token.header.map((c) => plain(c.tokens));
-    if (!header[0] === !wanted[0].startsWith('Language') && wanted.every((name) => header.includes(name))) {
+    if (!header[0] === !/^(Language|Change)/.test(wanted[0]) && wanted.every((name) => header.includes(name))) {
       return token.rows.map((row) => Object.fromEntries(header.map((name, i) => [name, plain(row[i].tokens)])));
     }
   }
@@ -262,7 +262,7 @@ function bars(caption, rows, tools) {
 function home() {
   const accuracy = table('Language (projects)', 'freeCG correct', 'freeCG found', 'CodeGraph found');
   const speed = table('freeCG', 'SpannerCG', 'CodeGraph');
-  const agent = table('Search and read only', 'With freeCG');
+  const agent = table('Change with freeCG', 'Measured');
   const languages = accuracy.map((r) => {
     const [, name, count] = r['Language (projects)'].match(/^(.*?) \((.*)\)$/);
     const other = /\d/.test(r['CodeGraph found']);
@@ -271,10 +271,15 @@ function home() {
 <td class="track"><i class="own" style="--w:${value(r['freeCG found'])}%"></i>${other ? `<i style="--w:${value(r['CodeGraph found'])}%"></i><i class="third" style="--w:${value(r['SpannerCG found'])}%"></i>` : ''}</td>
 <td class="n"><b>${escape(r['freeCG found'])}</b></td><td class="n">${other ? escape(r['CodeGraph found']) : '-'}</td><td class="n">${other ? escape(r['SpannerCG found']) : '-'}</td></tr>`;
   });
-  const saved = [['Cost', 'cost'], ['Time', 'time'], ['Tokens', 'tokens'], ['Tool calls', 'tool calls']].map(([name, label]) => {
-    const r = row(agent, '', name);
-    if (!r.Change.startsWith('-')) throw new Error(`README.md: ${name} did not go down`);
-    return `<div><b>${escape(r.Change)}</b>${label}<small>${escape(r['Search and read only'])} to ${escape(r['With freeCG'])}</small></div>`;
+  const saved = [
+    ['Claude Code, Opus 5.6', 'Code newer than the model', 'cost', 'Claude, code newer than the model'],
+    ['Claude Code, Opus 5.6', 'Every caller of a function', 'cost', 'Claude, every caller of a function'],
+    ['Claude Code, Opus 5.6', 'Famous projects', 'cost', 'Claude, famous projects'],
+    ['Mistral Vibe, Mistral 5 Flash', 'Code newer than the model', 'tokens', 'Mistral, code newer than the model'],
+  ].map(([name, column, label, what]) => {
+    const change = row(agent, 'Change with freeCG', name)[column];
+    if (!change.startsWith('-')) throw new Error(`README.md: ${name}, ${column} did not go down`);
+    return `<div><b>${escape(change)}</b>${label}<small>${what}</small></div>`;
   });
   const page = readFileSync(join(here, 'home.html'), 'utf8')
     .replaceAll('{{github}}', GITHUB)
