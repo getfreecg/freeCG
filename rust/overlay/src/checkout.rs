@@ -317,6 +317,7 @@ fn write(
 mod bootstrap;
 mod builds;
 mod commits;
+pub mod companion;
 mod compiler;
 mod decode;
 pub mod early;
@@ -329,7 +330,7 @@ mod places;
 mod text;
 pub use bootstrap::{bootstrap, bootstrap_scip, bootstrap_with};
 use builds::Builds;
-pub use commits::committed;
+pub use commits::{committed, Supply};
 pub use compiler::ScipIndex;
 use decode::{decode, Batch, Job};
 pub use places::RunTimeName;
@@ -371,12 +372,15 @@ fn cache_db(root: &Path, git: &GitIdentity) -> Result<Connection> {
         "PRAGMA synchronous=NORMAL; PRAGMA wal_autocheckpoint=16384; PRAGMA cache_size=-32768",
     )
     .map_err(storage)?;
-    db.execute_batch("CREATE TABLE IF NOT EXISTS extracts(k TEXT PRIMARY KEY, data BLOB NOT NULL, checksum TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS briefs(k TEXT PRIMARY KEY, data BLOB NOT NULL, words BLOB NOT NULL);
-        CREATE TABLE IF NOT EXISTS degraded(k TEXT PRIMARY KEY, path TEXT NOT NULL, content TEXT NOT NULL, reason TEXT NOT NULL) WITHOUT ROWID;
-        CREATE TABLE IF NOT EXISTS unfit(k TEXT PRIMARY KEY) WITHOUT ROWID").map_err(storage)?;
+    db.execute_batch(TABLES_OF_FILES).map_err(storage)?;
     Ok(db)
 }
+
+/// Parsed files by the key of their content.
+const TABLES_OF_FILES: &str = "CREATE TABLE IF NOT EXISTS extracts(k TEXT PRIMARY KEY, data BLOB NOT NULL, checksum TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS briefs(k TEXT PRIMARY KEY, data BLOB NOT NULL, words BLOB NOT NULL);
+        CREATE TABLE IF NOT EXISTS degraded(k TEXT PRIMARY KEY, path TEXT NOT NULL, content TEXT NOT NULL, reason TEXT NOT NULL) WITHOUT ROWID;
+        CREATE TABLE IF NOT EXISTS unfit(k TEXT PRIMARY KEY) WITHOUT ROWID";
 
 /// Cache identity of a local checkout with its project settings.
 pub fn config(extractor: &Extractor, project: &Project) -> Value {

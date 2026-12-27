@@ -27,6 +27,7 @@ mod projects;
 mod query;
 mod remote;
 mod report;
+mod supply;
 mod uri;
 #[cfg(windows)]
 mod watch;
@@ -46,14 +47,15 @@ use std::{
     path::{Path, PathBuf},
     process,
     str::FromStr,
-    sync::atomic::AtomicBool,
+    sync::{atomic::AtomicBool, Arc},
 };
+use supply::Team;
 use workspace::{Traversal, Workspace};
 
 const USAGE: &str = "freeCG, a map of your code for coding agents
-freecg mcp [--cache DIR] [--repo DIR] [--traversal direct|csr|csr-wait]
+freecg mcp [--cache DIR] [--repo DIR] [TEAM] [--traversal direct|csr|csr-wait]
 freecg lsp [--cache DIR] [--repo DIR]
-freecg index|status [--cache DIR] [--repo DIR]
+freecg index|status [--cache DIR] [--repo DIR] [TEAM]
 freecg report FILE [--cache DIR] [--repo DIR]
 freecg dashboard [--port PORT] [--cache DIR] [--repo DIR] [SERVER [--ca FILE]]
 freecg hooks install|remove [--cache DIR] [--repo DIR]
@@ -71,6 +73,8 @@ SERVER is one of
   --server HOST:PORT                            another machine, always with TLS
   --port PORT                                   this machine, except for dashboard
   --server PORT                                 this machine
+TEAM is SERVER [--ca FILE] --repository NAME. It gets the first index from there if it
+has one near this commit. Changes of this checkout are added here and never sent.
 mcp serves an agent over standard input and output. Its --traversal option is
 experimental: csr reads edges from a snapshot in memory, csr-wait builds it first.
 lsp is a language server for editors: definitions, references, symbols and calls.
@@ -171,17 +175,33 @@ fn send(server: Server) -> impl FnMut(Value) -> Result<Value, String> {
     move |request| client::request(&server, request, &mut 0).map_err(|e| format!("server: {e}"))
 }
 
+/// The team server to ask for an index, if one is named.
+fn team(server: Option<Server>, repository: Option<String>) -> Result<Option<Team>, String> {
+    match (server, repository) {
+        (None, None) => Ok(None),
+        (Some(server), Some(repository)) => Ok(Some(Team::new(server, repository))),
+        _ => Err("name both the team server and the --repository on it".into()),
+    }
+}
+
 fn local(
     command: &str,
     argument: &str,
     cache: PathBuf,
     repo: Option<PathBuf>,
     limit: usize,
+    team: Option<Team>,
 ) -> Result<Value, String> {
     let cancel = AtomicBool::new(false);
     let repo = repo.unwrap_or_else(|| ".".into());
     let progress = progress::Progress::start(cache::first(&cache, &repo));
-    let work = Workspace::open(&cache, &repo, Traversal::Direct, &cancel)?;
+    let work = Workspace::open_from(
+        &cache,
+        &repo,
+        Traversal::Direct,
+        team.map(Arc::new),
+        &cancel,
+    )?;
     drop(progress);
     let out = answer(&work, command, argument, limit, &cancel);
     work.leave();
@@ -197,9 +217,11 @@ fn answer(
 ) -> Result<Value, String> {
     let snap = work.catalog.snapshot();
     if matches!(command, "index" | "status") {
-        return Ok(
-            json!({"nodes":work.catalog.totals().map_err(|e| format!("{e:?}"))?.nodes,"baseParsed":work.base_parsed,"overlayParsed":snap.parsed,"changed":snap.changed,"degraded":snap.degraded,"project":{"file":work.project.source,"warnings":work.project.warnings},"volatile":snap.volatile,"reused":snap.reused}),
-        );
+        let mut out = json!({"nodes":work.catalog.totals().map_err(|e| format!("{e:?}"))?.nodes,"baseParsed":work.base_parsed,"overlayParsed":snap.parsed,"changed":snap.changed,"degraded":snap.degraded,"project":{"file":work.project.source,"warnings":work.project.warnings},"volatile":snap.volatile,"reused":snap.reused});
+        if let Some(origin) = &work.origin {
+            out["teamServer"] = json!(origin);
+        }
+        return Ok(out);
     }
     if command == "search" {
         let rows = work
@@ -355,16 +377,18 @@ fn run() -> Result<Value, String> {
     match (
         command, argument, cache, repo, repository, server, generation,
     ) {
-        ("mcp", None, cache, repo, None, None, None) => {
-            mcp::serve(own(cache)?, repo, traversal.unwrap_or_default())?;
+        ("mcp", None, cache, repo, repository, server, None) => {
+            let team = team(server, repository)?;
+            mcp::serve(own(cache)?, repo, traversal.unwrap_or_default(), team)?;
             Ok(Value::Null)
         }
         ("dashboard", None, cache, repo, None, server, None) => {
             dashboard::serve(own(cache)?, repo, port.unwrap_or(0), server)?;
             Ok(Value::Null)
         }
-        ("index" | "status", None, cache, repo, None, None, None) => {
-            local(command, "", own(cache)?, repo, limit)
+        ("index" | "status", None, cache, repo, repository, server, None) => {
+            let team = team(server, repository)?;
+            local(command, "", own(cache)?, repo, limit, team)
         }
         ("log", None, cache, None, None, None, None) => {
             show_log(&own(cache)?).map(|()| Value::Null)
@@ -404,7 +428,7 @@ fn run() -> Result<Value, String> {
                 .map_err(|e| format!("rollback: {e}"))
         }
         (_, Some(argument), cache, repo, None, None, None) => {
-            local(command, &argument, own(cache)?, repo, limit)
+            local(command, &argument, own(cache)?, repo, limit, None)
         }
         (_, Some(argument), None, None, Some(repository), Some(server), Some(generation)) => {
             remote::run(

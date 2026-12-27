@@ -15,12 +15,16 @@ use freecg_tls::{
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Deserialize;
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use std::{
     env, fs,
     io::{self, BufRead, BufReader, Read, Write},
     net::{Ipv4Addr, TcpStream, ToSocketAddrs},
     path::Path,
-    sync::Arc,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
     time::Duration,
 };
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -161,6 +165,73 @@ fn exchange(stream: &mut BufReader<Stream<ClientConnection>>, frame: &str) -> Re
         return Err("interrupted".into());
     }
     Ok(data)
+}
+
+/// A finished index that a server has.
+#[derive(Deserialize)]
+pub struct Whole {
+    pub commit: String,
+    pub scope: String,
+    pub size: u64,
+    pub sha256: String,
+}
+
+fn whole(line: &[u8]) -> Result<Whole> {
+    serde_json::from_slice(line).map_err(|_| {
+        "it has no index of this repository to give, or this token may not read its source".into()
+    })
+}
+
+/// The index of this commit, or else the current one of the repository.
+pub fn offer(server: &Server, repository: &str, commit: &str) -> Result<Whole> {
+    let request =
+        json!({"op":"index","repository":repository,"commit":commit,"parsed":false,"send":false});
+    let mut session = Session::new(server)?;
+    let frame = json!({"token":session.token,"request":request}).to_string() + "\n";
+    let stream = session.open.insert((BufReader::new(server.connect()?), 0));
+    whole(&exchange(&mut stream.0, &frame)?)
+}
+
+/// Write the index of this commit, or its `parsed` files, to a new file. A failure can
+/// leave a part of it.
+pub fn download(
+    server: &Server,
+    repository: &str,
+    (commit, parsed): (&str, bool),
+    to: &Path,
+    cancel: &AtomicBool,
+) -> Result<Whole> {
+    let session = Session::new(server)?;
+    let request =
+        json!({"op":"index","repository":repository,"commit":commit,"parsed":parsed,"send":true});
+    let frame = json!({"token":session.token,"request":request}).to_string() + "\n";
+    let mut stream = BufReader::new(server.connect()?);
+    let of = whole(&exchange(&mut stream, &frame)?)?;
+    if of.commit != commit {
+        return Err("publication changed".into());
+    }
+    let mut file = fs::File::create_new(to)?;
+    let mut input = zstd::Decoder::with_buffer(stream)?;
+    let (mut left, mut all) = (of.size, Sha256::new());
+    let mut part = vec![0; 1 << 20];
+    while left > 0 {
+        if cancel.load(Ordering::Relaxed) {
+            return Err("cancelled".into());
+        }
+        input.get_mut().get_mut().limit(REPLY);
+        let room = part.len().min(usize::try_from(left).unwrap_or(usize::MAX));
+        let count = input.read(&mut part[..room])?;
+        if count == 0 {
+            return Err("interrupted".into());
+        }
+        all.update(&part[..count]);
+        file.write_all(&part[..count])?;
+        left -= count as u64;
+    }
+    if format!("{:x}", all.finalize()) != of.sha256 {
+        return Err("the index arrived damaged".into());
+    }
+    Ok(of)
 }
 
 pub fn request(server: &Server, request: Value, wire: &mut usize) -> Result<Value> {
@@ -399,10 +470,23 @@ mod tests {
     fn only_a_port_is_used_without_tls() {
         let tls = |text: &str| Server::parse(text, None).map(|s| s.tls.is_some());
         assert_eq!(tls("7000"), Ok(false));
-        for address in ["127.0.0.1:7000", "localhost:7000", "[::1]:7000", "a.example:1"] {
+        for address in [
+            "127.0.0.1:7000",
+            "localhost:7000",
+            "[::1]:7000",
+            "a.example:1",
+        ] {
             assert_eq!(tls(address), Ok(true), "{address}");
         }
-        for wrong in ["", "0", "70000", "a.example", "a.example:0", ":7000", "http://a:7000"] {
+        for wrong in [
+            "",
+            "0",
+            "70000",
+            "a.example",
+            "a.example:0",
+            ":7000",
+            "http://a:7000",
+        ] {
             let error = tls(wrong).unwrap_err();
             assert!(wrong.len() < 2 || !error.contains(wrong));
         }

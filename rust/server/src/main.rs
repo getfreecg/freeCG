@@ -39,6 +39,14 @@ enum Request {
         generation: u64,
         path: String,
     },
+    /// The finished index of this commit, or of the visible one if there is none, or its
+    /// `parsed` files. With `send` the file follows the answer.
+    Index {
+        repository: String,
+        commit: String,
+        parsed: bool,
+        send: bool,
+    },
     Search {
         repository: String,
         generation: u64,
@@ -93,6 +101,7 @@ fn serve(
     input: &[u8],
     store: &mut Option<TeamStore>,
     id: String,
+    file: &mut Option<std::fs::File>,
 ) -> Result<String, Box<dyn std::error::Error>> {
     let started = Instant::now();
     let timeout = Duration::from_secs(5);
@@ -187,6 +196,30 @@ fn serve(
                 generation: *generation,
             };
             json!({ "traversal": traversal::describe(&view) }).to_string()
+        }
+        Request::Index {
+            repository,
+            commit,
+            parsed,
+            send,
+        } => {
+            // It also holds which words are how often in which file.
+            conn.authorize(repository, Access::Source)
+                .map_err(|_| "denied")?;
+            let TeamStore::Files(store) = store else {
+                return Err("whole indexes need a store of files".into());
+            };
+            let found = match parsed {
+                true => store.parsed(repository, commit),
+                false => store.whole(repository, commit),
+            }
+            .map_err(|_| "storage")?;
+            let found = found.ok_or("view")?;
+            if *send {
+                *file = Some(std::fs::File::open(&found.path)?);
+            }
+            json!({"commit":found.commit,"scope":found.scope,"size":found.size,"sha256":found.sha256})
+                .to_string()
         }
         Request::Source {
             repository,
@@ -373,7 +406,10 @@ fn main() {
         {
             Ok(0) if persistent => return,
             Ok(_) if input.len() as u64 <= MAX_INPUT => {
-                if let Ok(output) = serve(&input, &mut store, id.clone()) {
+                // Only the network can send a file.
+                let mut file = None;
+                let output = serve(&input, &mut store, id.clone(), &mut file);
+                if let Some(output) = output.ok().filter(|_| file.is_none()) {
                     if writeln!(writer, "{output}")
                         .and_then(|_| writer.flush())
                         .is_err()

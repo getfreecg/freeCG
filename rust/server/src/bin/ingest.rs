@@ -6,7 +6,9 @@
 
 //! Single trusted CI job. No request-supplied filesystem paths or database settings.
 use freecg_contracts::View;
-use freecg_overlay::checkout::{self, bootstrap_scip, bootstrap_with, Extractor, ScipIndex};
+use freecg_overlay::checkout::{
+    self, bootstrap_scip, bootstrap_with, companion, Extractor, ScipIndex,
+};
 use freecg_postgres::import::publish_native;
 use freecg_server::{
     bodies::Bodies,
@@ -197,6 +199,17 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             let replay = store
                 .publish(pin.path(), &view, job.expected, &job.commit, authorized)
                 .map_err(|e| format!("publish: {e:?}"))?;
+            if index.is_none() {
+                // Clients do without it, so a failure is no reason to fail.
+                let file = backup.with_extension("parsed");
+                let git = discover(&source.checkout, &scope).map_err(|_| "source")?;
+                let done = companion::write(&source.cache, &git, &pin, &file)
+                    .and_then(|()| store.accompany(&view, &file));
+                let _ = fs::remove_file(&file);
+                if let Err(e) = done {
+                    eprintln!("published without the parsed files: {e:?}");
+                }
+            }
             // The publication stands, whatever happens to the old ones.
             let deleted = match keep {
                 0 => Ok(Vec::new()),

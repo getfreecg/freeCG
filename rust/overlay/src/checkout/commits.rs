@@ -6,7 +6,7 @@
 
 //! A commit as a difference to the baseline of another one. A baseline is a whole
 //! database, so a commit or a branch switch writes a new one only if none is near.
-use super::{bootstrap, *};
+use super::{bootstrap, companion, *};
 
 /// The largest difference is one part in `SHARE` of the files, or `FEW` files. In
 /// TypeORM a jump over 3% of the files writes half as much as a new baseline, and in
@@ -87,6 +87,129 @@ fn unlike(
     Ok(tree.paths().filter(differs).count())
 }
 
+/// Somewhere to get a finished baseline from, such as a team server.
+pub trait Supply {
+    /// The commit of the best baseline it has for a checkout of this commit.
+    fn offer(&self, commit: &str) -> std::result::Result<String, String>;
+    /// Write the one of this commit to a new file. Returns its digest.
+    fn fetch(
+        &self,
+        commit: &str,
+        to: &Path,
+        cancel: &AtomicBool,
+    ) -> std::result::Result<String, String>;
+    /// The same for the parsed files of this commit, from `companion`.
+    fn parsed(
+        &self,
+        commit: &str,
+        to: &Path,
+        cancel: &AtomicBool,
+    ) -> std::result::Result<(), String>;
+    /// The commit that was taken over, or why there is none.
+    fn tell(&self, result: std::result::Result<&str, &str>);
+}
+
+/// Take over a baseline that would serve this checkout.
+fn receive(
+    root: &Path,
+    git: &GitIdentity,
+    backup: &Path,
+    (extractor, project, builds): decode::Source<'_>,
+    cancel: &AtomicBool,
+    supply: &dyn Supply,
+) -> std::result::Result<String, String> {
+    if builds.is_some_and(Builds::expected) {
+        return Err("this checkout has output of the Lean compiler, which the server lacks".into());
+    }
+    let commit = supply.offer(&git.head)?;
+    let lacks = |_| format!("its commit {commit} is not in this clone");
+    let mut other = git.at(&commit).map_err(lacks)?;
+    other.key.build = String::new();
+    let theirs = Project::committed(&other).map_err(lacks)?;
+    if freecg_worktrees::extraction_key(&super::config(extractor, &theirs)) != git.key.extraction {
+        return Err("the settings of this checkout are not those of the server".into());
+    }
+    let fail = |e| format!("{e:?}");
+    let known = Tree::read(&other, project, cancel).map_err(lacks)?;
+    let tree = Tree::read(git, project, cancel).map_err(fail)?;
+    let distance = tree.distance(&known);
+    if !near(distance, tree.len()) {
+        return Err(format!(
+            "its commit {commit} is too far from this one, {distance} files differ"
+        ));
+    }
+    let file = backup.with_extension("fetched");
+    let taken = supply.fetch(&commit, &file, cancel).and_then(|digest| {
+        let files = bootstrap::delivered(&file, &commit).map_err(fail)?;
+        if !files.keys().map(String::as_str).eq(known.paths()) {
+            return Err("its files are not those of the commit".into());
+        }
+        cache::adopt(root, &other, &files, &file, &digest).map_err(fail)
+    });
+    let _ = fs::remove_file(&file);
+    let pin = taken?;
+    // Without them the first edit parses all files, which is slow but right.
+    if supply.parsed(&commit, &file, cancel).is_ok() {
+        let _ = companion::take(root, &other, &pin, &file);
+    }
+    let _ = fs::remove_file(&file);
+    Ok(commit)
+}
+
+/// The nearest baseline of another commit that can serve this one.
+fn nearest(
+    root: &Path,
+    git: &GitIdentity,
+    own: Option<Tree>,
+    cancel: &AtomicBool,
+    source: decode::Source<'_>,
+) -> Result<Option<Found>> {
+    let candidates = cache::candidates(root, git)?;
+    if candidates.is_empty() {
+        return Ok(None);
+    }
+    let tree = match own {
+        Some(tree) => tree,
+        None => Tree::read(git, source.1, cancel)?,
+    };
+    let mut ranked = Vec::new();
+    for other in candidates {
+        // Git can have dropped the commit of an old baseline.
+        let Ok(known) = Tree::read(&other, source.1, cancel) else {
+            check(cancel)?;
+            continue;
+        };
+        let mut distance = tree.distance(&known);
+        if near(distance, tree.len()) && other.key.build != git.key.build {
+            distance += unlike(root, &other, (&tree, &known), source.2)?;
+        }
+        if near(distance, tree.len()) {
+            ranked.push((distance, other, known));
+        }
+    }
+    ranked.sort_by(|a, b| (a.0, &a.1.head).cmp(&(b.0, &b.1.head)));
+    for (distance, other, known) in ranked {
+        // Another process can have removed it. A damaged one is no reason to fail.
+        let Ok(Some(pin)) = cache::pin(root, &other) else {
+            continue;
+        };
+        let mut blobs = BTreeMap::new();
+        let head = tree.inventory(git, (&known, &pin.files), cancel, |path, bytes| {
+            blobs.insert(path.to_owned(), bytes.to_vec());
+            Ok(())
+        })?;
+        log::note("a near index serves", &[("changed", distance as u64)]);
+        return Ok(Some(Found {
+            pin,
+            head,
+            blobs,
+            parsed: 0,
+            seen: inventory::Seen::default(),
+        }));
+    }
+    Ok(None)
+}
+
 /// The baseline of this commit, else the nearest one, else a new one.
 fn find(
     root: &Path,
@@ -95,6 +218,7 @@ fn find(
     config: &Value,
     cancel: &AtomicBool,
     source: decode::Source<'_>,
+    supply: Option<&dyn Supply>,
 ) -> Result<Found> {
     if config.get("scip_v1").is_some() || !config_matches(config, source.0) {
         return Err(Error::WrongView);
@@ -108,56 +232,44 @@ fn find(
     };
     let (git, own) = with_build(root, git, source, cancel)?;
     let git = &git;
+    // Two processes must not fetch the same one.
+    let mut turn = None;
     if let Some(pin) = cache::pin(root, git)? {
         log::note("the index of this commit serves", &[]);
         return Ok(whole((pin, 0)));
     }
-    let candidates = cache::candidates(root, git)?;
-    if !candidates.is_empty() {
-        let tree = match own {
-            Some(tree) => tree,
-            None => Tree::read(git, source.1, cancel)?,
-        };
-        let mut ranked = Vec::new();
-        for other in candidates {
-            // Git can have dropped the commit of an old baseline.
-            let Ok(known) = Tree::read(&other, source.1, cancel) else {
-                check(cancel)?;
-                continue;
-            };
-            let mut distance = tree.distance(&known);
-            if near(distance, tree.len()) && other.key.build != git.key.build {
-                distance += unlike(root, &other, (&tree, &known), source.2)?;
-            }
-            if near(distance, tree.len()) {
-                ranked.push((distance, other, known));
-            }
+    if let Some(found) = nearest(root, git, own, cancel, source)? {
+        return Ok(found);
+    }
+    if let Some(supply) = supply {
+        turn = Some(cache::turn(root, git, cancel)?);
+        if let Some(pin) = cache::pin(root, git)? {
+            return Ok(whole((pin, 0)));
         }
-        ranked.sort_by(|a, b| (a.0, &a.1.head).cmp(&(b.0, &b.1.head)));
-        for (distance, other, known) in ranked {
-            // Another process can have removed it. A damaged one is no reason to fail.
-            let Ok(Some(pin)) = cache::pin(root, &other) else {
-                continue;
-            };
-            let mut blobs = BTreeMap::new();
-            let head = tree.inventory(git, (&known, &pin.files), cancel, |path, bytes| {
-                blobs.insert(path.to_owned(), bytes.to_vec());
-                Ok(())
-            })?;
-            log::note("a near index serves", &[("changed", distance as u64)]);
-            return Ok(Found {
-                pin,
-                head,
-                blobs,
-                parsed: 0,
-                seen: inventory::Seen::default(),
-            });
+        phase("fetch");
+        let received = receive(root, git, backup, source, cancel, supply);
+        check(cancel)?;
+        supply.tell(match &received {
+            Ok(commit) => Ok(commit),
+            Err(reason) => Err(reason),
+        });
+        if received.is_ok() {
+            log::note("fetched an index from the team server", &[]);
+            if let Some(pin) = cache::pin(root, git)? {
+                return Ok(whole((pin, 0)));
+            }
+            if let Some(found) = nearest(root, git, None, cancel, source)? {
+                return Ok(found);
+            }
         }
     }
     log::note("a new index is needed", &[]);
     // Another process may be at it. Its result is quicker to wait for, and two
     // builds of a large project may not fit into memory.
-    let _turn = cache::turn(root, git, cancel)?;
+    let _turn = match turn {
+        Some(turn) => turn,
+        None => cache::turn(root, git, cancel)?,
+    };
     std::thread::scope(|scope| {
         let (send, written) = std::sync::mpsc::sync_channel(1);
         // The files on disk are read while the index is written, which uses few threads.
@@ -248,10 +360,23 @@ impl Checkout {
         extractor: Extractor,
         project: Project,
     ) -> Result<(Self, usize)> {
+        let all = (root, checkout, backup);
+        Self::attach_from(all, config, cancel, extractor, project, None)
+    }
+
+    /// As `attach`, but ask for a finished baseline before making one.
+    pub fn attach_from(
+        (root, checkout, backup): (&Path, &Path, &Path),
+        config: &Value,
+        cancel: &AtomicBool,
+        extractor: Extractor,
+        project: Project,
+        supply: Option<&dyn Supply>,
+    ) -> Result<(Self, usize)> {
         let git = discover(checkout, config)?;
         let builds = Builds::of(root, &git)?;
         let source = (&extractor, &project, Some(&builds));
-        let found = find(root, &git, backup, config, cancel, source)?;
+        let found = find(root, &git, backup, config, cancel, source, supply)?;
         bootstrap::unmoved(checkout, config, &git)?;
         // Without a note another worktree could remove this baseline once it is closed,
         // which only costs a new one. A full disk must not prevent answers.
@@ -329,7 +454,7 @@ pub fn committed(
     }
     // Without compiler output, so that a commit has the same graph everywhere.
     let source = (&extractor, &project, None);
-    let mut found = find(root, git, backup, config, cancel, source)?;
+    let mut found = find(root, git, backup, config, cancel, source, None)?;
     if git.partial() {
         // Nothing on the disk makes up for a file that was not downloaded.
         let tree = Tree::read(git, &project, cancel)?;

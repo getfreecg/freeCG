@@ -87,7 +87,7 @@ mod tests {
     fn graph(tag: &str) -> FileGraph {
         FileGraph {
             content_hash: format!("hash-{tag}"),
-            scip_doc_hash:None,
+            scip_doc_hash: None,
             language: "rust".to_string(),
             size: tag.len() as u64,
             nodes: vec![Node {
@@ -139,7 +139,11 @@ mod tests {
 
     #[test]
     fn delta_reports_changed_edges_and_removed_files() {
-        let base = snapshot("repo", 1, &[("a.rs", "a"), ("gone.rs", "g"), ("edge.rs", "e")]);
+        let base = snapshot(
+            "repo",
+            1,
+            &[("a.rs", "a"), ("gone.rs", "g"), ("edge.rs", "e")],
+        );
         let mut target = snapshot("repo", 2, &[("a.rs", "a"), ("b.rs", "b"), ("edge.rs", "e")]);
         // An outgoing-edge-only change must mark the file changed.
         target.files.get_mut("edge.rs").unwrap().edges[0].kind = "calls2".to_string();

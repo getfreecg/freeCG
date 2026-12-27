@@ -8,7 +8,7 @@
 //! servers on one store. All ports are on loopback.
 use freecg_contracts::{View, NATIVE_SCOPE};
 use freecg_server::files::FileStore;
-use freecg_sync::client::{request, Server, Session};
+use freecg_sync::client::{download, offer, request, Server, Session};
 use freecg_tls::{
     rustls::{ClientConnection, ServerConnection},
     Identity, Stream, Timed,
@@ -396,4 +396,67 @@ fn two_servers_on_one_store_agree() {
     assert!(sides
         .iter()
         .all(|s| request(s, json!({"op": "list"}), &mut 0).is_err()));
+}
+
+#[test]
+fn a_finished_index_is_sent_whole() {
+    let folder = Folder::new("whole");
+    folder.certify("live", "127.0.0.1", 2100);
+    let may = r#"{"alice":[{"repository":"shop","source":true}]}"#;
+    folder.write("grants.json", may);
+    let store = FileStore::open(folder.path("store")).unwrap();
+    let running = Running::start(&mut folder.secured("live"));
+    let authority = folder.path("live-ca.pem");
+    let server = Server::parse(&format!("127.0.0.1:{}", running.port), Some(&authority)).unwrap();
+    let never = AtomicBool::new(false);
+    assert!(offer(&server, "shop", "c1").is_err());
+    for generation in 1..=3 {
+        folder.publish(&store, generation);
+    }
+    let commit = |wanted: &str| offer(&server, "shop", wanted).unwrap().commit;
+    // The commit that was asked for, or the current one.
+    assert_eq!(["c1", "c3", "other"].map(commit), ["c1", "c3", "c3"]);
+    let of = offer(&server, "shop", "c1").unwrap();
+    let to = folder.path("fetched.db");
+    let got = download(&server, "shop", ("c1", false), &to, &never).unwrap();
+    assert_eq!((got.commit, got.sha256), (of.commit, of.sha256));
+    assert!(fs::read(&to).unwrap() == fs::read(folder.path("1.db")).unwrap());
+    // It replaces nothing, and a client can stop.
+    assert!(download(&server, "shop", ("c1", false), &to, &never).is_err());
+    let other = folder.path("other.db");
+    assert!(download(
+        &server,
+        "shop",
+        ("c1", false),
+        &other,
+        &AtomicBool::new(true)
+    )
+    .is_err());
+    let other = folder.path("parsed.db");
+    // The parsed files are sent if the publisher stored them.
+    assert!(download(&server, "shop", ("c1", true), &other, &never).is_err());
+    assert!(!other.exists());
+    let first = store.whole("shop", "c1").unwrap().unwrap().generation;
+    let view = View {
+        repository: "shop".into(),
+        generation: first,
+    };
+    folder.write("parsed", "parsed files");
+    store.accompany(&view, &folder.path("parsed")).unwrap();
+    download(&server, "shop", ("c1", true), &other, &never).unwrap();
+    assert_eq!(fs::read_to_string(&other).unwrap(), "parsed files");
+    assert!(download(&server, "shop", ("c2", true), &folder.path("none"), &never).is_err());
+    // One that was rolled back is never given.
+    store.rollback("shop", 3, 2).unwrap();
+    assert_eq!(["c3", "c2"].map(commit), ["c2", "c2"]);
+    // It needs the right to read source, as it has the words of each file.
+    assert!(offer(&server, "secret", "c1").is_err());
+    folder.write("grants.json", r#"{"alice":["shop"]}"#);
+    let to = folder.path("denied.db");
+    assert!(offer(&server, "shop", "c1").is_err());
+    assert!(download(&server, "shop", ("c1", false), &to, &never).is_err());
+    folder.write("grants.json", may);
+    folder.allow(&json!({}));
+    assert!(offer(&server, "shop", "c1").is_err());
+    assert!(!to.exists());
 }

@@ -8,15 +8,18 @@
 use freecg_contracts::{Direction, Error};
 use freecg_overlay::{
     catalog::Catalog,
-    checkout::{committed, config, Checkout, Extractor, RunTimeName},
+    checkout::{committed, companion, config, Checkout, Extractor, RunTimeName, Supply},
 };
-use freecg_worktrees::{discover, inventory::Project};
+use freecg_worktrees::{cache, discover, inventory::Project};
 use serde_json::Value;
 use std::{
     fs,
     path::{Path, PathBuf},
     process::Command,
-    sync::atomic::{AtomicBool, AtomicUsize, Ordering},
+    sync::{
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+        Mutex,
+    },
 };
 
 static GO: AtomicBool = AtomicBool::new(false);
@@ -104,18 +107,26 @@ impl Fixture {
     }
 
     fn attach(&self, cache: &Path, checkout: &Path) -> (Checkout, usize) {
+        self.attach_from(cache, checkout, None)
+    }
+
+    fn attach_from(
+        &self,
+        cache: &Path,
+        checkout: &Path,
+        supply: Option<&dyn Supply>,
+    ) -> (Checkout, usize) {
         let project = Project::load(checkout);
         let config = config(&Extractor::Recovering, &project);
         let build = unique(&self.root, "build");
         fs::create_dir(&build).unwrap();
-        Checkout::attach(
-            cache,
-            checkout,
-            &build.join("base.db"),
+        Checkout::attach_from(
+            (cache, checkout, &build.join("base.db")),
             &config,
             &GO,
             Extractor::Recovering,
             project,
+            supply,
         )
         .unwrap()
     }
@@ -532,4 +543,167 @@ fn a_partial_clone_answers_from_what_it_has() {
     assert!(whole > 1);
     assert_eq!(names(&part).len(), whole);
     assert_eq!(show("second.db").unwrap(), whole);
+}
+
+/// Gives the baseline of one commit that another clone has made.
+struct Other {
+    commit: String,
+    database: PathBuf,
+    parsed: Option<PathBuf>,
+    said: Mutex<Vec<Result<String, String>>>,
+}
+
+impl Supply for Other {
+    fn offer(&self, _: &str) -> Result<String, String> {
+        Ok(self.commit.clone())
+    }
+    fn fetch(&self, commit: &str, to: &Path, _: &AtomicBool) -> Result<String, String> {
+        assert_eq!(commit, self.commit);
+        fs::copy(&self.database, to).unwrap();
+        cache::digest_of(to).map_err(|e| format!("{e:?}"))
+    }
+    fn parsed(&self, _: &str, to: &Path, _: &AtomicBool) -> Result<(), String> {
+        let file = self.parsed.as_ref().ok_or("none")?;
+        fs::copy(file, to).map(drop).map_err(|e| e.to_string())
+    }
+    fn tell(&self, result: Result<&str, &str>) {
+        let result = result.map(str::to_owned).map_err(str::to_owned);
+        self.said.lock().unwrap().push(result);
+    }
+}
+
+#[test]
+fn a_baseline_of_another_clone_serves_this_one() {
+    let f = Fixture::new(false);
+    let config = config(&Extractor::Recovering, &Project::default());
+    f.attach(&f.cache, &f.repo);
+    let git = discover(&f.repo, &config).unwrap();
+    let pin = cache::pin(&f.cache, &git).unwrap().unwrap();
+    let other = Other {
+        commit: git.head.clone(),
+        database: pin.path().into(),
+        parsed: None,
+        said: Mutex::default(),
+    };
+    let clone = || {
+        let (clone, own) = (unique(&f.root, "clone"), unique(&f.root, "own"));
+        fs::create_dir(&own).unwrap();
+        let (from, to) = (f.repo.to_str().unwrap(), clone.to_str().unwrap());
+        f.git(&["clone", "-q", from, to]);
+        (clone, own)
+    };
+    let last = || other.said.lock().unwrap().pop();
+    // The same commit, then later ones and edits, without parsing the project.
+    let (repo, own) = clone();
+    let (first, parsed) = f.attach_from(&own, &repo, Some(&other));
+    assert_eq!((parsed, last()), (0, Some(Ok(git.head.clone()))));
+    equal(&view(&first, &repo), &f.fresh(&repo), "same commit");
+    fs::write(
+        repo.join("web/b.ts"),
+        "export function b() { return a2(); }\nfunction a2() {}\n",
+    )
+    .unwrap();
+    f.git_in(&repo, &["commit", "-qam", "own"]);
+    fs::write(
+        repo.join("web/c.ts"),
+        "import { b } from './b';\nexport const c = b();\n",
+    )
+    .unwrap();
+    // Another cache, so that it is asked again.
+    let (_, own) = clone();
+    let (later, parsed) = f.attach_from(&own, &repo, Some(&other));
+    assert_eq!((parsed, last()), (0, Some(Ok(git.head.clone()))));
+    equal(
+        &view(&later, &repo),
+        &f.fresh(&repo),
+        "own commit and edits",
+    );
+    let (plain, _) = f.attach_from(&clone().1, &repo, Some(&other));
+    let without = plain.sync(&GO).unwrap().parsed;
+    last();
+    // With the parsed files only the edits are parsed, whether the clone had some or not.
+    let file = f.root.join("parsed.sqlite");
+    companion::write(&f.cache, &git, &pin, &file).unwrap();
+    let with = Other {
+        commit: git.head.clone(),
+        database: pin.path().into(),
+        parsed: Some(file.clone()),
+        said: Mutex::default(),
+    };
+    for own in [clone().1, {
+        let own = clone().1;
+        let bad = Other {
+            commit: "1".repeat(40),
+            database: file,
+            parsed: None,
+            said: Mutex::default(),
+        };
+        // Another commit of the clone leaves parsed files, but no baseline of this one.
+        f.attach_from(&own, &f.repo, Some(&bad));
+        own
+    }] {
+        let (later, _) = f.attach_from(&own, &repo, Some(&with));
+        let found = later.sync(&GO).unwrap().parsed;
+        assert!(found <= 2 && without > 2, "{found} {without}");
+        equal(&view(&later, &repo), &f.fresh(&repo), "parsed files");
+    }
+    // It is there now.
+    f.attach_from(&own, &repo, Some(&other));
+    assert_eq!(last(), None);
+
+    // In every other case the clone makes its own.
+    let refused = |supply: &Other, repo: &Path, own: &Path, why: &str| {
+        let (made, parsed) = f.attach_from(own, repo, Some(supply));
+        let said = supply.said.lock().unwrap().pop().unwrap().unwrap_err();
+        assert!(parsed > 0 && said.contains(why), "{parsed} {said}");
+        equal(&view(&made, repo), &f.fresh(repo), why);
+    };
+    let (repo, own) = clone();
+    fs::write(repo.join("freecg.json"), r#"{"exclude": ["run/"]}"#).unwrap();
+    refused(&other, &repo, &own, "settings");
+    let (repo, own) = clone();
+    for i in 0..25 {
+        fs::write(
+            repo.join(format!("py/m{i}.py")),
+            format!("def new{i}():\n    pass\n"),
+        )
+        .unwrap();
+    }
+    f.git_in(&repo, &["commit", "-qam", "far"]);
+    refused(&other, &repo, &own, "too far");
+    let bad = f.root.join("bad.sqlite");
+    let raw = fs::read(pin.path()).unwrap();
+    let mut damaged = raw.clone();
+    let middle = damaged.len() / 2;
+    damaged[middle..middle + 4096].fill(0xff);
+    for content in [&raw[..raw.len() / 2], &damaged, b"no database"] {
+        fs::write(&bad, content).unwrap();
+        let (repo, own) = clone();
+        let supply = Other {
+            commit: git.head.clone(),
+            database: bad.clone(),
+            parsed: None,
+            said: Mutex::default(),
+        };
+        refused(&supply, &repo, &own, "");
+    }
+    let (repo, own) = clone();
+    let supply = Other {
+        commit: "1".repeat(40),
+        database: bad,
+        parsed: None,
+        said: Mutex::default(),
+    };
+    refused(&supply, &repo, &own, "not in this clone");
+    // A file of another commit under this name.
+    fs::write(f.repo.join("web/d.ts"), "export const d = 1;\n").unwrap();
+    f.commit("next");
+    let supply = Other {
+        commit: discover(&f.repo, &config).unwrap().head,
+        database: pin.path().into(),
+        parsed: None,
+        said: Mutex::default(),
+    };
+    let (repo, own) = clone();
+    refused(&supply, &repo, &own, "WrongView");
 }

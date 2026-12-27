@@ -32,6 +32,7 @@ token with the assigned bearer credential. Clients need no checkout.
 {"token":"<token>","request":{"op":"nodes","repository":"project","generation":2,"ids":["file:target.ts"]}}
 {"token":"<token>","request":{"op":"edges","repository":"project","generation":2,"ids":["file:target.ts"],"incoming":false}}
 {"token":"<token>","request":{"op":"source","repository":"project","generation":2,"path":"target.ts"}}
+{"token":"<token>","request":{"op":"index","repository":"project","commit":"<full commit>","parsed":false,"send":false}}
 ```
 
 The service serves 32 TCP connections at a time (FREECG_CONNECTIONS, 1 to 256),
