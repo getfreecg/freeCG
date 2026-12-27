@@ -1,11 +1,6 @@
 # freeCG progress
 
-Reference b4f30132ff1c80596efc96154861bfd3c344b17d. [PR #2](https://github.com/getfreecg/freeCG/pull/2) merged as 3c03ec9 after all eight checks passed.
-[PR #1](https://github.com/getfreecg/freeCG/pull/1) merged as 8c05960 after all six checks passed.
-[PR #3](https://github.com/getfreecg/freeCG/pull/3) added the Rust workspace and merged as ecf3ea7 after all eight checks passed.
-The lead owns integration, manifests, locks, shared builds and acceptance.
-Use T3 delegate_task only. New delegates are restricted to Opus 5.6 Low,
-Sonnet 5.6 Low and Mistral. No Astra subagents.
+What works, what was measured and what went wrong, also when it went against freeCG. The [plan for 3.0](https://github.com/getfreecg/freeCG/issues/81) has what comes next. "The reference" is SpannerCG, a TypeScript program, at commit b4f30132ff1c80596efc96154861bfd3c344b17d.
 
 | Goal | State | Evidence or next gate |
 |---|---|---|
