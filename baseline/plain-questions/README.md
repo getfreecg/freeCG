@@ -107,6 +107,9 @@ To know when reading results:
 
 ## Known weaknesses
 
+- The last score below is from before the last changes of 3.0.0, which pack answers tighter and show
+  named functions in full. For those only [explore-eval](../explore-eval/README.md) was run again:
+  the same share of files, in answers 5% shorter.
 - A fix is not the only right answer. Other files can explain the problem too.
   Some fixes also touch a header or a caller that the question does not mention.
 - The halves differ: 66% of the tuning half is plain, 54% of the other. Compare
