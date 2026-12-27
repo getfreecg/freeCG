@@ -29,6 +29,9 @@ const DIRECT_MIN: f64 = 0.3;
 const DIRECT_NODES: usize = 3;
 /// The most that links add to the score of a file. The topic gives up to 1.
 const LINKS: f64 = 0.3;
+/// What a file gets for a symbol that the question names. A detail of the question can have
+/// its name in many files, so it does not always come first.
+const NAMED: f64 = 0.35;
 /// A file below this share of the best score is not shown.
 const FLOOR: f64 = 0.45;
 
@@ -365,8 +368,14 @@ pub fn rank(
         });
         order.sort_by(|a, b| {
             let (x, y) = (&out.groups[*a], &out.groups[*b]);
-            (named.contains(&y.file).cmp(&named.contains(&x.file)))
-                .then_with(|| score(b).total_cmp(&score(a)))
+            let led = |i: &usize| {
+                let named = named.contains(&out.groups[*i].file);
+                score(i) + if named { NAMED } else { 0.0 }
+            };
+            // A file of which the question gives the path is what it is about.
+            let path = |group: &Group| group.nodes.iter().any(|n| chosen.contains(&n.id));
+            (path(y).cmp(&path(x)))
+                .then_with(|| led(b).total_cmp(&led(a)))
                 .then_with(|| generated(&x.file).cmp(&generated(&y.file)))
                 .then_with(|| y.score.cmp(&x.score))
                 .then_with(|| x.file.cmp(&y.file))

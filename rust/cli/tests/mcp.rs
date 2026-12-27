@@ -455,6 +455,7 @@ fn explore_shows_the_file_that_a_query_names() {
     for (name, text) in [
         ("web/limits.json", "{}\n"),
         ("web/paint.vcxproj", "<Project/>\n"),
+        ("web/color.md", "# Color\n"),
     ] {
         fs::write(repo.join(name), text).unwrap();
         assert!(git(&repo, &cache, &["add", name]));
@@ -469,6 +470,11 @@ fn explore_shows_the_file_that_a_query_names() {
     }
     assert!(!answer.contains("No definition in the index"), "{answer}");
     assert!(ask("limits.json").ends_with("Read what you need of it."));
+    // A few words next to a document do not ask for code that shares them.
+    let answer = ask("web/color.md paint guide");
+    let note = "in the project: `web/color.md`. Read what you need of it.\n\nFor code about it, ask for \"paint guide\" alone.";
+    assert!(answer.ends_with(note), "{answer}");
+    assert!(ask("web/color.md two_is_fast").contains("```"));
     // It can be a method, so nothing is said about a file.
     let answer = ask("two_is_fast response.json");
     assert!(!answer.contains("has the name"), "{answer}");
@@ -881,6 +887,49 @@ fn explore_shows_exact_names_and_not_their_siblings() {
     let none = mcp.ok("explore", json!({"query": "Shop.Cart.lost_one"}));
     let note = "**No definition in the index: Shop.Cart.lost_one.**";
     assert!(none.contains(note), "{none}");
+    drop(mcp);
+    let _ = fs::remove_dir_all(root);
+}
+
+/// An agent names methods with their type. A method that is called like the type is not what
+/// it asks for. In a question, the many methods of one name do not push the subject out.
+#[test]
+fn explore_leaves_namesakes_of_a_type_out() {
+    let root = std::env::temp_dir().join(format!("freecg-owner-{}", std::process::id()));
+    let (repo, cache) = (root.join("repo"), root.join("cache"));
+    fs::create_dir_all(&repo).unwrap();
+    fs::create_dir(&cache).unwrap();
+    assert!(git(&repo, &cache, &["init", "-q"]));
+    let write = |name: &str, text: &str| {
+        fs::write(repo.join(name), format!("package shop\n\n{text}")).unwrap();
+    };
+    write("api.go", "type Shop struct {\n\tfirstField int\n}\n");
+    write(
+        "order.go",
+        "// Sends an order to all stores.\nfunc (s *Shop) sendOrder() {\n\ts.keepOrder()\n}\n\n\
+         // Keeps an order until all stores have it.\nfunc (s *Shop) keepOrder() {\n}\n",
+    );
+    write(
+        "rig.go",
+        "type rig struct{}\n\nfunc (r *rig) Shop() int {\n\treturn 41\n}\n",
+    );
+    for i in 0..5 {
+        write(
+            &format!("lane{i}.go"),
+            &format!("type lane{i} struct{{}}\n\nfunc (l *lane{i}) PutOrders() int {{\n\treturn {i}\n}}\n"),
+        );
+    }
+    let mut mcp = Client::start(&repo, &cache, "direct");
+    mcp.request("initialize", json!({"capabilities": {}}));
+    let mut ask = |query: &str| mcp.ok("explore", json!({"query": query}));
+    let named = ask("Shop.sendOrder Shop.keepOrder");
+    assert!(named.contains("s.keepOrder()"), "{named}");
+    assert!(!named.contains("rig.go"), "{named}");
+    let asked =
+        ask("How does a Shop send an order to all stores and keep it? Trace PutOrders too.");
+    let at = |name: &str| asked.find(&format!("**`{name}")).unwrap_or(usize::MAX);
+    assert!(at("order.go") < at("lane"), "{asked}");
+    assert!(asked.matches("**`lane").count() == 1, "{asked}");
     drop(mcp);
     let _ = fs::remove_dir_all(root);
 }
