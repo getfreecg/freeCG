@@ -9,15 +9,20 @@
 python baseline/accuracy/changed.py LANGUAGE REPO OLD.sqlite NEW.sqlite
 
 If no link is gone or new, the accuracy of the old graph also holds for the new one,
-without asking the compiler again. A link is what score.py calls a link.
+without asking the compiler again. A link is what score.py calls a link. With `any` as LANGUAGE, every
+link of every file counts, with its kind and the declaration that it starts from.
 """
-import collections, json, os, sys
+import collections, json, os, sqlite3, sys
 
 sys.dont_write_bytecode = True
 import score
 
 
 def links(database, language, repo):
+    if language == "any":
+        with sqlite3.connect(database) as db:
+            return set(db.execute("SELECT a.file_path, e.line, e.kind || ' ' || a.name, b.name, b.file_path, b.start_line FROM edges e "
+                                  "JOIN nodes a ON a.id = e.source JOIN nodes b ON b.id = e.target WHERE e.kind <> 'contains'"))
     texts = {}
 
     def text(file):
