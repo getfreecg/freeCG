@@ -39,7 +39,9 @@ Measured with the code of freeCG 3.0 (commit b22db73) on 27 December 2026 on an 
 
 ## Agent benchmark
 
-Measured with freeCG 1.0. Seven questions about seven open-source projects, asked by `claude -p` with Opus 5.6 at low effort, four times for each tool. The questions and projects are those of the CodeGraph README and were not used for tuning. Average change of the medians against an agent that only has search and read tools:
+**This is the test of freeCG 1.0**, and the only one with other tools. Claude Code has become cheaper by itself since then, so the savings are smaller now. [The test of 3.0](agent-tests.md) has Claude, Codex and Vibe.
+
+Seven questions about seven open-source projects, asked by `claude -p` with Opus 5.6 at low effort, four times for each tool. The questions and projects are those of the CodeGraph README and were not used for tuning. Average change of the medians against an agent that only has search and read tools:
 
 | | freeCG | SpannerCG | CodeGraph | Tectum (2 projects) |
 | --- | ---: | ---: | ---: | ---: |

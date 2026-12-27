@@ -1,0 +1,117 @@
+{
+ "poetry-plugins": {
+  "source": "python-poetry/poetry",
+  "commit": "d78a33f9881b14aa73f5ee10f967a245d9504d5c",
+  "fix": "142d70d104cbec65db28619e5468496158f3584b",
+  "question": "Add an option `--only-plugins` to `poetry install` and `poetry sync`. It installs only the plugins that the project requires (`tool.poetry.requires-plugins`), neither the dependencies nor the project itself. It ends with status 1 and changes nothing together with `--no-plugins` or `--dry-run`, with the error \"You cannot specify `--no-plugins` when using `--only-plugins`.\" (or `--dry-run`), in the same style as the other conflicts of the command. If the project requires no plugins, it prints \"No project plugins defined.\" and an empty line. Without the option, the output stays as it is. With the option, the virtual environment of the project is not needed and must not be created. The command still gets a `NullEnv` as its environment and an installer in dry-run mode, for plugins that look at them. Change the code in this checkout. Do not commit. You can run the tests of the project, with `python -m pytest`.",
+  "parts": [],
+  "setup": "uv venv -q {venv}; export VIRTUAL_ENV={venv}; uv pip install -q -e . pytest pytest-mock pytest-xdist httpretty responses deepdiff jaraco.classes",
+  "tests": [
+   "tests/console/commands/test_install.py",
+   "tests/console/test_application.py"
+  ],
+  "check": "{venv}/bin/python -m pytest -q -p no:cacheprovider -n 3 tests/console/commands/test_install.py tests/console/test_application.py tests/plugins"
+ },
+ "poetry-extras": {
+  "source": "python-poetry/poetry",
+  "commit": "3e3f1827b91d1c9b11be8fe6a8bcdb59732d2bfe",
+  "fix": "2ff8206a5117bd6cc945eb024426497224580d87",
+  "question": "Fix a bug in the dependency solver. When an extra of the project pins a dependency that the main group also requires, the solver can pick one version with the extra and another without it. Both versions then end up in the lock file without a marker, and an install selects both, even with no extra enabled. Each version should keep the full condition under which it was picked, for example `extra == 'foo'` and `extra != 'foo'`. This holds for transitive packages too. Also, when variants of a dependency in an extra ask for different extras of the child package, for example per platform, an unrelated dependency must stay in the result where none of the variants applies. Change the code in this checkout. Do not commit. You can run the tests of the project, with `python -m pytest`.",
+  "parts": [],
+  "setup": "uv venv -q {venv}; export VIRTUAL_ENV={venv}; uv pip install -q -e . pytest pytest-mock pytest-xdist httpretty responses deepdiff jaraco.classes",
+  "tests": [
+   "tests/puzzle/test_solver.py"
+  ],
+  "check": "{venv}/bin/python -m pytest -q -p no:cacheprovider -n 3 tests/puzzle/test_solver.py"
+ },
+ "scrapy-schemes": {
+  "source": "scrapy/scrapy",
+  "commit": "3f88d4971a1a452c1414abe7e1aa660ca60ba708",
+  "fix": "e68d0e38616d352e5ff980a2c37181875c50c2d0",
+  "question": "The commands `scrapy fetch` and `scrapy parse` accept only a few fixed URL schemes. They should accept every URL whose scheme has a download handler in the settings, so also `data:` URLs and schemes that a project adds itself. A URL whose scheme has no handler, or whose handler is set to None, is a usage error as other bad arguments are. Change the code in this checkout. Do not commit. You can run the tests of the project, with `python -m pytest`.",
+  "parts": [],
+  "setup": "uv venv -q {venv}; export VIRTUAL_ENV={venv}; uv pip install -q -e . attrs coverage pexpect psutil pyftpdlib pygments pytest pytest-cov pytest-rerunfailures pytest-timeout pytest-xdist sybil pytest-twisted pytest-asyncio testfixtures uvloop",
+  "tests": [
+   "tests/test_command_fetch.py",
+   "tests/test_command_parse.py"
+  ],
+  "check": "{venv}/bin/python -m pytest -q -p no:cacheprovider -n 3 tests/test_command_fetch.py tests/test_command_parse.py"
+ },
+ "scrapy-signals": {
+  "source": "scrapy/scrapy",
+  "commit": "86e136b9f3a0fb07f96eec0952d6efe028d281d4",
+  "fix": "00acf3f31a322871a47aead5fec610d900263103",
+  "question": "`SignalManager.send_catch_log()` returns a `Failure` for each signal handler that raised an exception. It should return the exception itself, as `send_catch_log_async()` already does. `send_catch_log_deferred()` keeps returning failures. Everything else in Scrapy must go on working as before. Change the code in this checkout. Do not commit. You can run the tests of the project, with `python -m pytest`.",
+  "parts": [],
+  "setup": "uv venv -q {venv}; export VIRTUAL_ENV={venv}; uv pip install -q -e . attrs coverage pexpect psutil pyftpdlib pygments pytest pytest-cov pytest-rerunfailures pytest-timeout pytest-xdist sybil pytest-twisted pytest-asyncio testfixtures uvloop",
+  "tests": [
+   "tests/test_utils_signal.py"
+  ],
+  "check": "{venv}/bin/python -m pytest -q -p no:cacheprovider -n 3 tests/test_utils_signal.py tests/test_engine.py tests/test_engine_stop_download_bytes.py tests/test_engine_stop_download_headers.py tests/test_signals.py tests/test_request_dict.py tests/test_scheduler.py tests/test_extension_memusage.py tests/test_crawl.py -k 'not test_crawl_multiple'"
+ },
+ "sqlfluff-in": {
+  "source": "sqlfluff/sqlfluff",
+  "commit": "c4a8b2da5b641ea18f9e708d0f6b2edc61f48295",
+  "fix": "ca9d99f193252947e13705cb94beb0e663af53c2",
+  "question": "In the SQLite dialect, `IN` and `NOT IN` should also accept an empty list (`a IN ()`), a table name with or without a schema (`a IN s`, `a IN main.s`, also quoted) and a table-valued function (`a IN generate_series(1, 5)`). See https://www.sqlite.org/lang_expr.html#in_op. `1 IN s -> '$'` means `(1 IN s) -> '$'`. The rules must not take such a table name for a column: RF01, RF02 and RF03 report nothing for it, and ST03 counts a CTE that is used this way as used. Change the code in this checkout. Do not commit. You can run the tests of the project, with `python -m pytest`.",
+  "parts": [],
+  "setup": "uv venv -q {venv}; export VIRTUAL_ENV={venv}; uv pip install -q -e . pytest pytest-xdist hypothesis",
+  "tests": [
+   "test/fixtures/dialects/sqlite/in_operator.sql",
+   "test/fixtures/dialects/sqlite/in_operator.yml",
+   "test/fixtures/rules/std_rule_cases/RF01.yml",
+   "test/fixtures/rules/std_rule_cases/RF02.yml",
+   "test/fixtures/rules/std_rule_cases/RF03.yml",
+   "test/fixtures/rules/std_rule_cases/ST03.yml"
+  ],
+  "check": "{venv}/bin/python -m pytest -q -p no:cacheprovider -n 3 test/dialects/dialects_test.py -k 'base_file_parse and sqlite' && {venv}/bin/python -m pytest -q -p no:cacheprovider -n 3 test/rules/yaml_test_cases_test.py -k 'RF01 or RF02 or RF03 or ST03'",
+  "clean": [
+   "test/fixtures"
+  ]
+ },
+ "sqlfluff-table": {
+  "source": "sqlfluff/sqlfluff",
+  "commit": "1b44009dca8a4e20455a5add08c66ac78ff15737",
+  "fix": "0281cdf5d7431d90deb18299619dd931dc7a9ee4",
+  "question": "In the MySQL dialect, parse the statement `TABLE t` wherever a `SELECT` is allowed: alone, in a set expression, in a subquery or CTE, in `INSERT`, `REPLACE`, `CREATE TABLE` and `CREATE VIEW`. It can have `ORDER BY`, `LIMIT` with `OFFSET`, and `INTO`. See https://dev.mysql.com/doc/refman/8.4/en/table.html. The rules should treat it as `SELECT * FROM t`, in MySQL and in PostgreSQL, which has the statement already: AL05 keeps the alias of `(TABLE t) AS sub` and sees an alias that is used only inside a `TABLE` statement, RF01 and RF03 do not take a column in `IN (TABLE t2 ORDER BY a)` for one of the outer query, and AM07 must not crash on a wildcard over a set of only `TABLE` statements or `VALUES` clauses. Change the code in this checkout. Do not commit. You can run the tests of the project, with `python -m pytest`.",
+  "parts": [],
+  "setup": "uv venv -q {venv}; export VIRTUAL_ENV={venv}; uv pip install -q -e . pytest pytest-xdist hypothesis",
+  "tests": [
+   "test/fixtures/dialects/mysql/table_statement.sql",
+   "test/fixtures/dialects/mysql/table_statement.yml",
+   "test/fixtures/rules/std_rule_cases/AL05.yml",
+   "test/fixtures/rules/std_rule_cases/AM07.yml",
+   "test/fixtures/rules/std_rule_cases/RF01.yml",
+   "test/fixtures/rules/std_rule_cases/RF03.yml"
+  ],
+  "check": "{venv}/bin/python -m pytest -q -p no:cacheprovider -n 3 test/dialects/dialects_test.py -k 'base_file_parse and (mysql or mariadb or doris or starrocks)' && {venv}/bin/python -m pytest -q -p no:cacheprovider -n 3 test/rules/yaml_test_cases_test.py -k 'AL05 or AM07 or RF01 or RF03'",
+  "clean": [
+   "test/fixtures"
+  ]
+ },
+ "hono-regexp": {
+  "source": "honojs/hono",
+  "commit": "5d2974a22b3f7c4dfad9ac641645b5033a104d21",
+  "fix": "92a154668f305fb7b1ad1e18b5e50339faa931b6",
+  "question": "`toSSG()` generates no files for a route with a regexp parameter that uses `ssgParams()`, such as `/posts/:id{[0-9]+}`. It should generate them as for `/posts/:id`, also with nested braces (`:year{[0-9]{4}}`), an optional parameter, several parameters, and a parameter that matches a slash. Earlier middleware still runs before the callback of `ssgParams()` and can block the route, two routes that differ only in the regexp stay separate, `basePath()` and `route()` work, and `onError` is called once if the callback throws. Change the code in this checkout. Do not commit. You can run the tests of the project, with `npx vitest run`.",
+  "parts": [],
+  "setup": "npm install --ignore-scripts --no-audit --no-fund >/dev/null; git reset -q --hard",
+  "tests": [
+   "src/helper/ssg/ssg.test.tsx"
+  ],
+  "check": "npx vitest run src/helper/ssg"
+ },
+ "hono-nonce": {
+  "source": "honojs/hono",
+  "commit": "81909bed19701b06a14bd631433ad7ef7d392944",
+  "fix": "aeb5e626edf458862f2eb9f18d6154406e5c5ca6",
+  "question": "The `scriptNonce` of `StreamingContext` is written into script tags without escaping. Escape it as other JSX attribute values are, everywhere it is written. Change the code in this checkout. Do not commit. You can run the tests of the project, with `npx vitest run`.",
+  "parts": [],
+  "setup": "npm install --ignore-scripts --no-audit --no-fund >/dev/null; git reset -q --hard",
+  "tests": [
+   "src/jsx/components.test.tsx",
+   "src/jsx/streaming.test.tsx"
+  ],
+  "check": "npx vitest run src/jsx/components.test.tsx src/jsx/streaming.test.tsx"
+ }
+}

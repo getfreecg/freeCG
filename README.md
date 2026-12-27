@@ -173,33 +173,18 @@ Where it finds less:
 
 We fixed mistakes in freeCG on many of these projects, so other code can score lower. In TypeScript and C++ about 40% of freeCG's links are in code that the compiler did not build, and they are not scored. [Rule, limits and every project](baseline/accuracy/README.md).
 
-**Agents spend less for the same answer.** Claude answered seven "how does this work" questions about seven open-source projects, four times with each tool, at low effort. High effort was not tested. The average question:
+**Agents spend less on code they do not know, for the same answer.** We compared three agents with and without freeCG 3.0, at low effort. The models know famous open-source projects by heart, so there is little left to save there. Your own code is closer to the first two columns:
 
-| | Search and read only | With freeCG | Change |
-| --- | ---: | ---: | ---: |
-| Cost | $0.40 | **$0.24** | **-40%** |
-| Time | 27 s | **19 s** | **-28%** |
-| Tokens | 150,000 | **117,000** | **-21%** |
-| Tool calls | 11.9 | **4.1** | **-68%** |
-| Expected parts named in the answer | 87.5% | 87.5% | same |
+| Change with freeCG | Measured | Code newer than the model | Every caller of a function | Famous projects |
+| --- | --- | ---: | ---: | ---: |
+| Claude Code, Opus 5.6 | cost | **-34%** | **-36%** | **-6%** |
+| Codex, GPT-6.2 Sol | tokens | **-9%** | **-25%** | +7% |
+| Codex, GPT-6.3 Astra | tokens | +9% | **-15%** | +11% |
+| Mistral Vibe, Mistral 5 Flash | tokens | **-49%** | median **-19%** | +83% |
 
-- **Why it is cheaper:** one call to freeCG returns the code that matters, where the agent would otherwise search and open file after file.
-- **Tokens** are all text that the model reads and writes over the whole question, including text it reads again from its cache. Cost falls more than tokens because the kinds have different prices: output is the most expensive and cached text the cheapest.
-- **Expected parts** are six names per question that a good answer should mention. This shows whether an answer is complete, not whether every statement in it is right.
-- Changes are averaged per project, so they can differ slightly from the amounts. Your numbers will vary with the model, the code and the question.
-
-The same test with each tool. Tectum knows the language of two of the projects:
-
-| Change against no tool | freeCG | SpannerCG | CodeGraph | Tectum (2 projects) |
-| --- | ---: | ---: | ---: | ---: |
-| Time | **-28%** | +6% | -8% | -2% |
-| Cost | **-40%** | -14% | -12% | -6% |
-| Tokens | **-21%** | +27% | +3% | -8% |
-| Tool calls | **-68%** | -21% | -34% | -10% |
-
-Over all seven projects the answers named 86% to 89% of the expected parts, with and without a tool. [Every project and the limits](docs/release-candidate.md#agent-benchmark).
-
-This is Claude with freeCG 1.0. In small trials, Mistral Vibe used about half the tokens and time with 2.2.0. Codex used 21% fewer tokens with 2.5.0 on code that it does not know, and saved nothing on well-known projects. [Claude, Codex and Vibe](docs/agent-tests.md)
+- **As correct:** the answers named about as many of the expected parts as without freeCG, or more. For callers the TypeScript compiler was the judge: 97 to 100% found, with and without.
+- **High effort**, on the new code only: Claude cost 28% less and named more of the parts. Mistral used 48% fewer tokens. Sol used as many as before and Astra 52% more.
+- There were 1 to 4 runs per question, so small differences mean little. [Every result and the limits](docs/agent-tests.md)
 
 **It is fast, also on large code.** Medians on an idle Windows PC, with freeCG 3.0:
 

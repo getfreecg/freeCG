@@ -1,57 +1,75 @@
 # Claude, Codex and Mistral Vibe with freeCG
 
-Does an agent answer the same question with less when it has freeCG? That depends on the agent.
+Is an answer cheaper with freeCG, and as correct? We asked three agents with four models, each with its own search and read tools and with freeCG on top. **It saves most on code that the model does not know, such as your own, and on finding every caller. On famous open-source projects, which the models know by heart, it saves little or costs more.**
 
-**This comparison is not finished.** Only Claude had the full test, with freeCG 1.0. Codex and Vibe had small trials. All of them will get the same questions with version 3.0, and this page will then have one table.
+| Change with freeCG, low effort | Measured | Code newer than the model | Every caller of a function | Famous projects |
+| --- | --- | ---: | ---: | ---: |
+| Claude Code, Opus 5.6 | cost | **-34%** | **-36%** | **-6%** |
+| Codex, GPT-6.2 Sol | tokens | **-9%** | **-25%** | +7% |
+| Codex, GPT-6.3 Astra | tokens | +9% | **-15%** | +11% |
+| Mistral Vibe, Mistral 5 Flash | tokens | **-49%** | median **-19%** | +83% |
 
-| Agent and model, low effort | freeCG | Questions × runs | Tokens | Time | Tool calls | In short |
-| --- | --- | ---: | ---: | ---: | ---: | --- |
-| Claude Code, Opus 5.6 | 1.0 | 7 × 4 | **-21%** | **-28%** | **-68%** | Saves, and costs 40% less |
-| Mistral Vibe, Mistral 5 Flash | 2.2.0 | 4 × 3 | **-49%** | **-48%** | **-29%** | Saves, but needs a [rule](agents.md#how-the-agent-should-use-it) |
-| Codex, GPT-6.2 Sol, on code it does not know | 2.5.0 | 3 × 4 | **-21%** | -6% | **-22%** | Saves on two of three questions |
-| Codex, GPT-6.2 Sol, on raft and scrapy | 2.5.0 | 4 × 4 | +3% | +2% | -9% | No gain on projects it knows by heart |
+Codex and Vibe report no cost, so tokens stand in for it. The answers were about as complete with freeCG as without, as the tables below show.
 
-Do not compare the rows with each other. The questions, the versions of freeCG and the number of runs differ. For Claude the changes are averaged per project, for the other two they come from the means below.
+## Questions about how code works, low effort
 
-## Codex
+Four runs per question and arm. "Famous" is seven questions about VS Code, Excalidraw, Django, Tokio, OkHttp, Gin and Alamofire. "New" is three questions about projects that began in October 2026 or later (UI SDK, DeepInfer and Kiri). None was used to tune freeCG.
 
-Codex already knows well-known projects. Its first search in scrapy names functions that it has not read yet, so there is little left to save. The code of freeCG is newer than the model, which is closer to your own project. We asked three questions about it: how something works, where something is checked, and what a change needs. Mean per question, 12 runs in each row:
+| | Questions | Cost | Tokens | Time | Tool calls | Expected parts named, without → with |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Claude, Opus 5.6 | new | **-34%** | **-44%** | **-22%** | **-40%** | 33% → **40%** |
+| | famous | **-6%** | +4% | **-16%** | **-52%** | 87% → 88% |
+| Codex, Sol | new | - | **-9%** | 0% | **-21%** | 10% → 8% |
+| | famous | - | +7% | 0% | **-16%** | 58% → **66%** |
+| Codex, Astra | new | - | +9% | +2% | **-19%** | 14% → 13% |
+| | famous | - | +11% | -2% | **-13%** | 88% → 89% |
+| Vibe, Mistral 5 Flash | new | - | **-49%** | **-23%** | **-60%** | 60% → **65%** |
+| | famous | - | +83% | +44% | +5% | 80% → **86%** |
 
-| Code that Codex does not know | Tokens | Tool calls | Seconds |
-| --- | ---: | ---: | ---: |
-| No freeCG | 110,004 | 5.3 | 25.9 |
-| freeCG 2.5.0 | **86,835** | **4.1** | 24.4 |
+## The same questions, high effort
 
-- Two changes made the difference. Codex is told how to call the tool without looking it up first, and an answer now has the parts of each file that fit the question best.
-- freeCG 2.4.0 did not save tokens on the same questions: 114,316 against 112,633 without it (9 runs each).
-- An earlier build of the same change gave -15% there and +8% on raft and scrapy (3 runs per question).
-- It is one project, and the one that freeCG is made in. The test of version 3.0 uses other projects.
+Only the new projects, four runs per question and arm:
 
-## Codex and Vibe, 2.2.0
-
-Four questions about raft and scrapy: how something works, what a change needs, and where a bug is. Mean per question:
-
-| | Runs | Tokens | Tool calls | Seconds | Expected parts named |
+| | Cost | Tokens | Time | Tool calls | Expected parts named, without → with |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Mistral 5 Flash, no freeCG | 12 | 289,617 | 9.6 | 43.8 | 60% |
-| Mistral 5 Flash, freeCG 2.1.0 | 12 | 272,271 | 12.4 | 38.3 | 56% |
-| Mistral 5 Flash, freeCG 2.2.0 | 12 | **147,452** | **6.8** | **22.6** | **75%** |
-| GPT-6.2 Sol, no freeCG | 8 | 88,091 | 4.9 | 27.8 | 55% |
-| GPT-6.2 Sol, freeCG 2.2.0 | 8 | 81,142 | 2.8 | 26.6 | 60% |
+| Claude, Opus 5.6 | **-28%** | **-28%** | **-16%** | **-33%** | 38% → **52%** |
+| Codex, Sol | - | -2% | -5% | **-12%** | 11% → 11% |
+| Codex, Astra | - | +52% | +8% | +63% | 20% → 18% |
+| Vibe, Mistral 5 Flash | - | **-48%** | -6% | **-61%** | 68% → **74%** |
 
-- **Vibe** cuts tool answers over 4,000 tokens, so the model lost most of the code. Since 2.2.0 it gets shorter answers that arrive whole.
-- **Codex Sol** used fewer tokens in all only because of one question. On the other three it used more, and tokens that were not cached rose by 56%.
-- **Codex Astra** was tried once per question and used 63% more tokens with freeCG. One run is too few to rely on.
-- freeCG was changed with the help of these four questions, so other questions can give worse results.
+Claude and Vibe save at high effort too. Astra looks further with freeCG and pays for it.
 
-## Claude
+## Find every caller
 
-Seven questions about seven projects that were not used for tuning, four runs each. The average question cost $0.24 instead of $0.40, and the answers named 87.5% of the expected parts with and without freeCG. [Every project, other tools and the limits](release-candidate.md#agent-benchmark).
+A script picked functions of TypeORM and VS Code at random, and the TypeScript compiler is the judge. Mean per question at low effort:
 
-## What this does not show
+| | freeCG | Functions × runs | Without | With | Change | Callers found, without → with |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Claude, Opus 5.6 | 3.0.0-rc.1 | 8 × 2 | $0.19 | $0.12 | **-36%** | 100% → 100% |
+| Codex, Sol | 3.0.0 | 7 × 1 | 58,477 | 43,928 | **-25%** | 97% → **100%** |
+| Codex, Astra | 3.0.0 | 7 × 1 | 39,576 | 33,603 | **-15%** | 100% → 100% |
+| Vibe, Mistral 5 Flash | 3.0.0 | 7 × 1 | 102,760 | 279,415 | +172% | 97% → 97% |
 
-- **High effort** was not tested with any agent.
-- **Expected parts** are names that a good answer should mention. They show whether an answer is complete, not whether each statement is right.
-- Tokens are all text that the model reads and writes, including text it reads again from its cache.
+- With 3.0.0-rc.1, Codex and Vibe used 30 to 42% **more** tokens here (8 functions, 2 runs each). `freecg_explore` returned a lot of source around the callers, and the agents searched again. 3.0.0 returns every caller with the line of the call and nothing else.
+- One run of Vibe took 1.5 million tokens, because the model wrote a checker of its own. Its median fell by 19%.
 
-The [script](../baseline/agent-bench/run.py) asks all three agents and hides your own rules and settings from them.
+## Why the gain was larger with 1.0
+
+With freeCG 1.0, Claude paid 40% less for the seven famous questions. Now it pays 6% less. For the most part Claude Code itself got cheaper: without freeCG, the question about Tokio cost $0.56 then and $0.25 now, and the one about Django $0.34 and $0.16. With freeCG five of the seven cost about the same as before, and two cost more (OkHttp and Alamofire). [The test of 1.0](release-candidate.md#agent-benchmark) also has other tools.
+
+## Codex and projects it knows
+
+We tried a rule for Codex: read a file directly if you know where the code is, and use freeCG for the rest. It did not help. On raft and scrapy it used more tokens than without the rule, with both models, and on code it does not know it was no better (3 runs per question).
+
+## How we tested, and the limits
+
+- The agents were Claude Code 2.1.358, Codex 0.180.0 and Vibe 3.2.7. The main test used freeCG 3.0.0-rc.1.
+- They saw none of our own rules or settings. Vibe had the [one line](agents.md#how-the-agent-should-use-it) that tells it to use freeCG, since it hardly does so otherwise.
+- A change is taken from the medians of each question and then averaged over the questions. Four runs are few, and a single run varies a lot. **Changes below about 10% mean little.**
+- **Expected parts** are names that a good answer should mention, chosen from the source before any run. They show whether an answer is complete, not whether each statement is right.
+- **Tokens** are all text that the model reads and writes, including text it reads again from its cache.
+- After a first trial we named the project in the three new questions, for every agent and arm, because some agents answered without opening it. That trial is not counted.
+- The question about DeepInfer is missing for Claude. Its safety filter stopped it, with freeCG and without, so Claude has two new questions and the others three.
+- An agent that changes code is not covered yet.
+
+The [script](../baseline/agent-bench/run.py) asks all three agents. [Raw data](../baseline/final/agents-3.0.json.gz) of all runs. Results of earlier versions are in the [history](history.md).
