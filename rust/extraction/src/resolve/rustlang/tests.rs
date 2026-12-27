@@ -554,3 +554,33 @@ fn files_find_the_same_types_in_any_order() {
         assert_eq!(threads, order);
     }
 }
+
+#[test]
+fn items_inside_of_a_macro_link_like_others() {
+    let files = [
+        (
+            "src/lib.rs",
+            "mod task; use task::{spawn, Handle};
+             pub fn start(handle: Handle) { spawn(); handle.stop(); }",
+        ),
+        (
+            "src/task.rs",
+            "macro_rules! cfg_rt { ($($item:item)*) => { $($item)* } }
+             cfg_rt! {
+                 use crate::start;
+                 pub fn spawn() { spawn_inner() }
+                 fn spawn_inner() { start(todo!()) }
+             }
+             pub struct Handle { a: u8 }
+             impl Handle { cfg_rt! { pub fn stop(&self) { self.wait() } fn wait(&self) {} } }",
+        ),
+    ];
+    let expected = [
+        "handle.stop > src/task.rs Handle::stop",
+        "spawn > src/task.rs spawn",
+        "spawn_inner > src/task.rs spawn_inner",
+        "start > src/lib.rs start",
+        "wait > src/task.rs Handle::wait",
+    ];
+    assert_eq!(links("calls", &files), expected);
+}

@@ -54,7 +54,7 @@ pub struct Ranked {
     pub connected: HashSet<String>,
 }
 
-fn low_value(path: &str) -> bool {
+pub fn low_value(path: &str) -> bool {
     regex!(concat!(
         r"/(tests?|__tests?__|spec)/|_test\.go$|(?:^|/)test_[^/]+\.py$|_test\.py$",
         r"|_(spec|test)\.rb$|\.(test|spec)\.[jt]sx?$|(test|spec|tests)\.(java|kt|scala)$",

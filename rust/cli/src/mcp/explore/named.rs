@@ -204,6 +204,9 @@ fn resolve(g: &Graph, query: &str, words: &Words, own: &HashSet<String>) -> Outc
     let prose = !alone && in_prose(query);
     let mut found: Vec<Found> = Vec::new();
     let names = words.names.iter().map(|n| (n, false));
+    // `net worker.rs` says where the file is and does not ask for a symbol `net`.
+    let place =
+        |name: &str| (words.files.iter()).any(|f| folder(f).split('/').any(|part| part == name));
     for (name, owner) in names.chain(words.owners.iter().map(|n| (n, true))) {
         let mut nodes = match symbols::qualified(name) {
             true => qualified(g, name)?,
@@ -234,6 +237,9 @@ fn resolve(g: &Graph, query: &str, words: &Words, own: &HashSet<String>) -> Outc
             if !kept.is_empty() {
                 nodes = kept;
             }
+        }
+        if place(name) && !nodes.iter().any(|n| words.files.contains(&n.file)) {
+            continue;
         }
         found.push(Found {
             name: name.clone(),
@@ -864,6 +870,22 @@ pub fn answer(
     for path in paths {
         page.file(path, query, &names, largest, hard)?;
     }
+    // What was asked for comes in full before anything that was not. The shortest first,
+    // so that one long body does not take the room of several.
+    let mut whole: Vec<&Node> = targets.iter().collect();
+    whole.sort_by_key(|n| length(n));
+    let mut sum = page.size;
+    for n in whole {
+        let Some(range) = page.body(n)? else {
+            continue;
+        };
+        let at = page.files.iter().position(|f| f.path == n.file);
+        sum += at.map_or(0, |at| {
+            page.files[at].excerpt.cost(range.0, range.1) + MARKER
+        });
+        page.close_empty();
+    }
+    let largest = if sum <= hard { hard } else { largest };
     for (i, n) in targets.iter().chain(&rest).enumerate() {
         g.check()?;
         // Namesakes leave room for the surroundings.

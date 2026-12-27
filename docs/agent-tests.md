@@ -1,6 +1,6 @@
 # Claude, Codex and Mistral Vibe with freeCG
 
-Is an answer cheaper with freeCG, and as correct? We asked three agents with four models, each with its own search and read tools and with freeCG on top. **It saves most on code that the model does not know, such as your own, and on finding every caller. On famous open-source projects, which the models know by heart, it saves little or costs more.**
+Is an answer cheaper with freeCG, and as correct? We asked three agents with four models, each with its own search and read tools and with freeCG on top. **It saves most on code that the model does not know, such as your own, and on finding every caller. On famous open-source projects it saves little or costs more.** Part of that is a fault of freeCG that we found [after these runs](#a-fault-found-after-these-runs), and we do not know yet how much.
 
 | Change with freeCG, low effort | Measured | Code newer than the model | Every caller of a function | Famous projects |
 | --- | --- | ---: | ---: | ---: |
@@ -56,6 +56,13 @@ A script picked functions of TypeORM and VS Code at random, and the TypeScript c
 ## Why the gain was larger with 1.0
 
 With freeCG 1.0, Claude paid 40% less for the seven famous questions. Now it pays 6% less. For the most part Claude Code itself got cheaper: without freeCG, the question about Tokio cost $0.56 then and $0.25 now, and the one about Django $0.34 and $0.16. With freeCG five of the seven cost about the same as before, and two cost more (OkHttp and Alamofire). [The test of 1.0](release-candidate.md#agent-benchmark) also has other tools.
+
+## A fault found after these runs
+
+- **What was wrong:** when an agent opened a file that is too long for one answer, freeCG cut off its own note that says which lines are left. The agent had to find out by itself. Mistral Vibe gets the shortest answers and opens the most files this way.
+- **What it means for the tables:** they were measured with the fault. The tests have not been repeated since the fix, so we do not know how much it changes.
+- **What is still open:** the question about Tokio took more tokens with freeCG in all four models (+32 to +107%, medians). The cause is not known.
+- We first wrote that famous projects save less because the models know them by heart. That may be one reason, but we did not test it.
 
 ## Codex and projects it knows
 

@@ -20,6 +20,7 @@ mod excerpt;
 mod flow;
 mod graph;
 mod named;
+mod overview;
 mod passages;
 mod paths;
 mod rank;
@@ -255,6 +256,25 @@ pub fn run(
             group.nodes.retain(|n| chosen.contains(&n.id));
         }
     }
+    let overview = match topic {
+        Some(topic) => overview::find(g, &query, topic, budget.total)?,
+        None => None,
+    };
+    if let (Some(overview), Some(topic)) = (&overview, topic) {
+        let known = (ranked.groups.iter()).position(|group| group.file == overview.file);
+        let i = known.unwrap_or(ranked.groups.len());
+        if known.is_none() {
+            ranked.groups.push(rank::Group {
+                file: overview.file.clone(),
+                nodes: rank::best_in(g, &overview.file, topic)?,
+                score: 1,
+            });
+        }
+        if !ranked.groups[i].nodes.is_empty() {
+            ranked.order.retain(|at| *at != i);
+            ranked.order.insert(0, i);
+        }
+    }
     let ranked = &ranked;
     let lost = match names {
         true => named::lost(g, &symbols)?,
@@ -314,7 +334,11 @@ pub fn run(
                 score: topic.score(file).max(0.1),
             });
         }
-        let chosen = passages::divide(topic, &parts, &of, room, rank::about_tests(&query));
+        let lead = (overview.as_ref())
+            .filter(|o| of.first().is_some_and(|f| f.path == o.file))
+            .map(|o| o.lines);
+        let tests = rank::about_tests(&query);
+        let chosen = passages::divide(topic, &parts, &of, room, tests, lead);
         for ((i, file), chosen) in order.iter().zip(&of).zip(&chosen) {
             if let Some(section) = files.passages(&file.symbols, chosen) {
                 texts.insert(*i, section);

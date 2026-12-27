@@ -289,7 +289,7 @@ pub fn run(
         "callers" => c.calls(args, true, false),
         "callees" => c.calls(args, false, false),
         "impact" => c.impact(args),
-        "node" => c.node(args),
+        "node" => c.node(args, room),
         "status" => c.status(),
         "files" => Ok(truncate(files::list(work.catalog.files(), args))),
         _ => Err(Failure::Message("Unknown tool".into())),
@@ -848,7 +848,7 @@ impl Context<'_> {
         Ok(truncate(lines.join("\n")))
     }
 
-    fn node(&self, args: &Value) -> Outcome<String> {
+    fn node(&self, args: &Value, room: usize) -> Outcome<String> {
         let code = args["includeCode"] == true;
         let file = args["file"]
             .as_str()
@@ -856,7 +856,7 @@ impl Context<'_> {
             .filter(|f| !f.is_empty());
         if args["symbol"].as_str().is_none_or(|s| s.trim().is_empty()) {
             if let Some(file) = file {
-                return self.file(file, args);
+                return self.file(file, args, room);
             }
         }
         let symbol = string(args, "symbol")?;
@@ -1055,7 +1055,7 @@ impl Context<'_> {
         Ok(out)
     }
 
-    fn file(&self, wanted: &str, args: &Value) -> Outcome<String> {
+    fn file(&self, wanted: &str, args: &Value, room: usize) -> Outcome<String> {
         let all = self.work.catalog.files();
         if all.is_empty() {
             return Ok("No files indexed.".into());
@@ -1164,7 +1164,7 @@ impl Context<'_> {
         for (i, line) in lines.iter().enumerate().skip(offset - 1).take(limit) {
             let row = format!("{}\t{line}", i + 1);
             let next = units(&row) + 1;
-            if size + next > 38000 && shown > 0 {
+            if size + next > room && shown > 0 {
                 break;
             }
             size += next;
