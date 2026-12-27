@@ -194,6 +194,11 @@ fn changing_checkout(traversal: &str) {
             && !wanted.contains("**Source Code**"),
         "{wanted}"
     );
+    let reach = mcp.ok("explore", json!({"query":"What breaks if I change `sum`?"}));
+    assert!(
+        reach.contains("used on lines 5, 6") && reach.contains("export function sum"),
+        "{reach}"
+    );
     let how = mcp.ok("explore", json!({"query":"How does twice call sum?"}));
     assert!(how.contains("**Source Code**"), "{how}");
     assert!(
