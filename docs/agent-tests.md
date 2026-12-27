@@ -68,16 +68,16 @@ Claude and Codex ran this before the last fixes below, Mistral with them.
 
 ## Real changes
 
-Claude also fixed real bugs: eight tasks from public projects, each judged by the tests of the original fix, 15 runs per tool. **This was before the last fixes below and has not been repeated.**
+Claude also made eight real changes to poetry, scrapy, sqlfluff and Hono, twice with each tool. They are bug fixes and small features, judged by the tests of the original change:
 
 | | Cost of all runs | Solved | Tool calls | Time |
 | --- | ---: | ---: | ---: | ---: |
-| Without a tool | $17.23 | 13 of 15 | 251 | 87 min |
-| freeCG | **$15.39** (-11%) | 12 of 15 | **207** | 65 min |
-| SpannerCG | $16.31 (-5%) | 13 of 15 | - | 70 min |
-| CodeGraph | $15.83 (-8%) | **14 of 15** | - | **59 min** |
+| Without a tool | $20.71 | 14 of 16 | 291 | 97 min |
+| freeCG 3.0 | **$18.13** (-12%) | 14 of 16 | **242** | 93 min |
+| SpannerCG | $18.76 (-9%) | 14 of 16 | 248 | 79 min |
+| CodeGraph | $18.98 (-8%) | **15 of 16** | 247 | **69 min** |
 
-With so few runs the tools cannot be told apart. All three were faster than no tool, and a little cheaper.
+All three tools were a little cheaper than none and solved about as much. **The three cannot be told apart with so few runs.** When an agent changes code, most of the cost is editing and testing, so finding the code saves less than it does for a question. freeCG ran later than the others, next to other tests on the same PC, so its time is not a fair comparison.
 
 ## High effort
 
@@ -116,4 +116,4 @@ Claude and Vibe save at high effort too. Astra looks further with freeCG and pay
 - **Tokens** are all text that the model reads and writes, including text it reads again from its cache.
 - The question about DeepInfer is missing for Claude. Its safety filter stopped it, with freeCG and without.
 
-The [script](../baseline/agent-bench/run.py) asks all three agents. Raw data: [these runs](../baseline/final/agents-3.0-fixed.json.gz) and [those of 3.0.0-rc.1, high effort and callers](../baseline/final/agents-3.0.json.gz). [The test of 1.0](release-candidate.md#agent-benchmark) also has other tools, and results of earlier versions are in the [history](history.md).
+The [script](../baseline/agent-bench/run.py) asks all three agents. Raw data: [these runs](../baseline/final/agents-3.0-fixed.json.gz), [the real changes](../baseline/final/changes-3.0.json.gz) and [those of 3.0.0-rc.1, high effort and callers](../baseline/final/agents-3.0.json.gz). [The test of 1.0](release-candidate.md#agent-benchmark) also has other tools, and results of earlier versions are in the [history](history.md).

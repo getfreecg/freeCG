@@ -186,7 +186,7 @@ We fixed mistakes in freeCG on many of these projects, so other code can score l
 - **Mistral Vibe gains the most tokens**, but only with [our line in its instructions](docs/agents.md#mistral-vibe).
 - **Codex gains less**, because it already searches in few, large steps. Sol mostly saves. Astra saves on finding callers and is about even otherwise.
 - **As correct:** the answers named about as many of the expected parts as without freeCG. For callers the TypeScript compiler was the judge: 97 to 100% found, with and without.
-- **Changing code** is measured less well. Before the last fixes, Claude's runs on eight real bugs cost 11% less with freeCG, with 12 of 15 solved instead of 13.
+- **When Claude changed code**, it cost 12% less with freeCG: eight real changes, two runs each, 14 of 16 solved with and without. SpannerCG and CodeGraph were about as good there.
 - There were 1 to 4 runs per question, so small differences mean little. [Every question, high effort and the limits](docs/agent-tests.md)
 
 **It is fast, also on large code.** Medians on an idle Windows PC, with freeCG 3.0:
