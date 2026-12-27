@@ -44,6 +44,8 @@ use std::{
 
 /// Room for the names at the end of the answer, next to a tenth of the whole.
 const ENDING: usize = 1500;
+/// A question with so many parts asks for several things. With two it is mostly one.
+const SEVERAL: usize = 3;
 /// Files that an answer to a question names without their source.
 const NEXT: usize = 20;
 /// Such a file needs this share of the best score.
@@ -214,9 +216,22 @@ pub fn run(
             return Ok(text);
         }
     }
+    let mut parts: Vec<Topic> = Vec::new();
     let topic = match text::lists_symbols(&symbols) {
         true => None,
-        false => Some(g.catalog.topic(&query, past().as_deref(), cancel)?),
+        false => {
+            let past = past();
+            let whole = g.catalog.topic(&query, past.as_deref(), cancel)?;
+            let found = text::clauses(&query);
+            if found.len() >= SEVERAL {
+                parts = (found.iter())
+                    .map(|p| g.catalog.topic(p, past.as_deref(), cancel))
+                    .collect::<Result<_, _>>()?;
+                Some(whole.with_parts(&parts))
+            } else {
+                Some(whole)
+            }
+        }
     };
     let topic = topic.as_ref().filter(|t| !t.files.is_empty());
     g.phase("topic");
@@ -290,13 +305,14 @@ pub fn run(
             g.check()?;
             let file = &ranked.groups[*i].file;
             of.push(passages::File {
+                path: file.clone(),
                 symbols: g.catalog.in_file(file)?.to_vec(),
                 source: g.source(file)?,
                 // A file that the question names can lead without its words.
                 score: topic.score(file).max(0.1),
             });
         }
-        let chosen = passages::divide(topic, &of, room, rank::about_tests(&query));
+        let chosen = passages::divide(topic, &parts, &of, room, rank::about_tests(&query));
         for ((i, file), chosen) in order.iter().zip(&of).zip(&chosen) {
             if let Some(section) = files.passages(&file.symbols, chosen) {
                 texts.insert(*i, section);

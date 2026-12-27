@@ -495,6 +495,30 @@ fn nearness(path: &str, folders: &[String]) -> f64 {
 }
 
 impl Topic {
+    /// Lift the files that fit one part of a question. In the words of all parts together, the
+    /// file for one of them is lost.
+    pub fn with_parts(mut self, parts: &[Topic]) -> Self {
+        let mut gain: HashMap<&str, f64> = HashMap::new();
+        for part in parts {
+            for (file, score) in &part.files {
+                let best = gain.entry(file).or_default();
+                *best = best.max(*score);
+            }
+        }
+        for (file, best) in gain {
+            *self.scores.entry(file.to_owned()).or_default() += best;
+        }
+        let most = self
+            .scores
+            .values()
+            .copied()
+            .fold(f64::MIN_POSITIVE, f64::max);
+        self.scores.values_mut().for_each(|s| *s /= most);
+        self.files = self.scores.iter().map(|(f, s)| (f.clone(), *s)).collect();
+        (self.files).sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        self
+    }
+
     pub fn score(&self, file: &str) -> f64 {
         self.scores.get(file).copied().unwrap_or(0.0)
     }
@@ -884,5 +908,25 @@ mod tests {
         assert_eq!(words.postings["creat"].len(), 1);
         assert_eq!(words.postings["sql"].len(), 1);
         assert!(!words.postings.contains_key("int"));
+    }
+
+    #[test]
+    fn a_file_for_one_part_of_a_question_is_lifted() {
+        let topic = |files: &[(&str, f64)]| Topic {
+            words: vec![],
+            files: files.iter().map(|f| (f.0.to_owned(), f.1)).collect(),
+            scores: files.iter().map(|f| (f.0.to_owned(), f.1)).collect(),
+        };
+        // `mixed` has some words of every part, `route` all of one.
+        let whole = topic(&[("mixed", 1.0), ("other", 0.8), ("route", 0.4)]);
+        let parts = [
+            topic(&[("mixed", 1.0), ("other", 0.5)]),
+            topic(&[("route", 1.0), ("mixed", 0.3)]),
+        ];
+        let found = whole.with_parts(&parts);
+        let order: Vec<&str> = found.files.iter().map(|f| f.0.as_str()).collect();
+        assert_eq!(order, ["mixed", "route", "other"]);
+        assert_eq!(found.score("mixed"), 1.0);
+        assert_eq!(found.score("route"), 0.7);
     }
 }
