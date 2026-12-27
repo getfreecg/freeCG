@@ -37,7 +37,7 @@ const GROUPS = [
   ['Results', [
     ['accuracy', 'Accuracy', 'baseline/accuracy/README.md', 'How the links of freeCG, SpannerCG and CodeGraph were compared with compilers, for every project.'],
     ['agent-tests', 'Claude, Codex and Vibe', 'docs/agent-tests.md', 'What Claude Code, Codex and Mistral Vibe spend on a question with and without freeCG.'],
-    ['report', 'Speed and agent tests', 'docs/release-candidate.md', 'Speed, memory, agent runs and known limits of freeCG 1.0.'],
+    ['report', 'Speed and agent tests', 'docs/release-candidate.md', 'Speed and memory of freeCG, what agents save with it, and the team server under load.'],
     ['explore', 'Finding the right files', 'baseline/explore-eval/README.md', '98 questions about nine repositories, and which files freeCG showed.'],
     ['codegraphcontext', 'CodeGraphContext', 'baseline/codegraphcontext/README.md', 'freeCG compared with CodeGraphContext on 127 projects.'],
     ['egent-code-plexus', 'Egent Code Plexus', 'baseline/ecp/README.md', 'freeCG compared with Egent Code Plexus.'],

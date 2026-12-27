@@ -14,7 +14,9 @@ python baseline/agent-bench/run.py report FILE
 `--questions FILE` replaces the default questions, for example with tuning.json
 of this directory. It maps a name to {"source": "owner/repo", "commit": ...,
 "question": ..., "parts": [...]}. Questions with one source share its clones.
-The default seven are held out: do not tune on them.
+The default seven are held out: do not tune on them. So are the three of recent.json, about
+projects that began in October 2026 or later. They were written from the source, before
+any agent or freeCG saw these projects.
 
 `ask` starts headless sessions of `claude -p`, `codex exec` or `vibe -p`, which use the
 account that is logged in. Codex and Vibe run under Linux only: `clean.sh` hides the rules
