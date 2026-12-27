@@ -109,12 +109,12 @@ struct Options {
 }
 
 /// Errors never quote an argument, since it may be a misplaced token.
-fn set<T>(slot: &mut Option<T>, value: Option<T>) -> Result<(), String> {
-    if slot.is_some() || value.is_none() {
-        return Err(USAGE.into());
+fn set<T>(slot: &mut Option<T>, value: Option<T>) -> bool {
+    let fits = slot.is_none() && value.is_some();
+    if fits {
+        *slot = value;
     }
-    *slot = value;
-    Ok(())
+    fits
 }
 
 fn parse<T: FromStr>(value: &OsString) -> Option<T> {
@@ -124,18 +124,25 @@ fn parse<T: FromStr>(value: &OsString) -> Option<T> {
 fn options(mut args: impl Iterator<Item = OsString>) -> Result<Options, String> {
     let mut o = Options::default();
     while let Some(flag) = args.next() {
-        let v = args.next().filter(|v| !v.is_empty()).ok_or(USAGE)?;
-        match flag.to_str() {
-            Some("--repo") => set(&mut o.repo, Some(v.into()))?,
-            Some("--cache") => set(&mut o.cache, Some(v.into()))?,
-            Some("--repository") => set(&mut o.repository, parse(&v))?,
-            Some("--port") => set(&mut o.port, parse(&v).filter(|n| *n > 0))?,
-            Some("--server") => set(&mut o.server, parse(&v))?,
-            Some("--ca") => set(&mut o.ca, Some(v.into()))?,
-            Some("--generation") => set(&mut o.generation, parse(&v))?,
-            Some("--limit") => set(&mut o.limit, parse(&v).filter(|n| (1..=1000).contains(n)))?,
-            Some("--traversal") => set(&mut o.traversal, parse(&v))?,
-            _ => return Err(USAGE.into()),
+        let v = (args.next().filter(|v| !v.is_empty()))
+            .ok_or_else(|| format!("the last option has no value\n\n{USAGE}"))?;
+        let known = match flag.to_str() {
+            Some("--repo") => set(&mut o.repo, Some(v.into())),
+            Some("--cache") => set(&mut o.cache, Some(v.into())),
+            Some("--repository") => set(&mut o.repository, parse(&v)),
+            Some("--port") => set(&mut o.port, parse(&v).filter(|n| *n > 0)),
+            Some("--server") => set(&mut o.server, parse(&v)),
+            Some("--ca") => set(&mut o.ca, Some(v.into())),
+            Some("--generation") => set(&mut o.generation, parse(&v)),
+            Some("--limit") => set(&mut o.limit, parse(&v).filter(|n| (1..=1000).contains(n))),
+            Some("--traversal") => set(&mut o.traversal, parse(&v)),
+            _ => return Err(format!("unknown option\n\n{USAGE}")),
+        };
+        if !known {
+            let flag = flag.to_string_lossy();
+            return Err(format!(
+                "{flag} has a value that does not fit, or is there twice\n\n{USAGE}"
+            ));
         }
     }
     Ok(o)

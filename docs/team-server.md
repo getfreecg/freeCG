@@ -120,7 +120,7 @@ Time until the first full answer in a clone that has no index yet, server and cl
 
 `freecg-ingest` reads a checkout on the host. It does not fetch from Git.
 
-- Create four directories first: checkout, `cache`, `scratch` and, for source, `bodies`. Use absolute paths.
+- Create four directories first: checkout, `cache`, `scratch` and, for source, `bodies`. Use absolute paths, on Windows with a drive such as `C:/srv/cache`.
 - Set `FREECG_STORE` to the same directory as for the server, and `FREECG_SOURCES` to a private file:
 
 ```json

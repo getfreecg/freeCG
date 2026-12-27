@@ -69,6 +69,27 @@ enum CompilerInputs {
 /// `FREECG_KEEP` has another number. 0 keeps all.
 const KEEP: usize = 10;
 
+/// What keeps a job from running, in words for the operator of this host.
+fn refusal(job: &Job, source: &Source) -> Option<&'static str> {
+    let token = job.token.len() == 64 && job.token.bytes().all(|c| c.is_ascii_hexdigit());
+    if !token || format!("{:x}", Sha256::digest(job.token.as_bytes())) != source.publisher_sha256 {
+        return Some("denied, the token does not belong to `publisher_sha256`");
+    }
+    if (&job.commit, job.expected, job.generation)
+        != (&source.commit, source.expected, source.generation)
+    {
+        return Some("commit, expected and generation are not those in FREECG_SOURCES");
+    }
+    if job.generation <= job.expected {
+        return Some("generation has to be higher than expected");
+    }
+    let paths = [&source.checkout, &source.cache, &source.scratch];
+    if paths.iter().any(|path| !path.is_absolute()) {
+        return Some("checkout, cache and scratch have to be absolute paths of this system");
+    }
+    None
+}
+
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let place = place("FREECG_WRITER_DATABASE")?;
     let keep = match std::env::var("FREECG_KEEP") {
@@ -81,22 +102,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         return Err("job".into());
     }
     let job: Job = serde_json::from_slice(&line)?;
-    let config = std::env::var_os("FREECG_SOURCES").ok_or("source")?;
-    let bytes = fs::read(&config)?;
+    let config = std::env::var_os("FREECG_SOURCES").ok_or("FREECG_SOURCES is not set")?;
+    let bytes = fs::read(&config).map_err(|e| format!("the file of FREECG_SOURCES: {e}"))?;
     let mut sources: BTreeMap<String, Source> = serde_json::from_slice(&bytes)?;
-    let source = sources.remove(&job.repository).ok_or("source")?;
-    if job.token.len() != 64
-        || !job.token.bytes().all(|c| c.is_ascii_hexdigit())
-        || format!("{:x}", Sha256::digest(job.token.as_bytes())) != source.publisher_sha256
-        || job.commit != source.commit
-        || job.expected != source.expected
-        || job.generation != source.generation
-        || job.generation <= job.expected
-        || !source.checkout.is_absolute()
-        || !source.cache.is_absolute()
-        || !source.scratch.is_absolute()
-    {
-        return Err("denied".into());
+    let source =
+        (sources.remove(&job.repository)).ok_or("the repository is not in FREECG_SOURCES")?;
+    if let Some(reason) = refusal(&job, &source) {
+        return Err(reason.into());
     }
     let index = match source.scip.as_ref() {
         None => None,
@@ -113,7 +125,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     };
     // The same graph as `freecg index` makes of a clean checkout. Compiler
     // artifacts need the strict extractor and no project settings.
-    let git = discover(&source.checkout, &serde_json::Value::Null).map_err(|_| "source")?;
+    let git = discover(&source.checkout, &serde_json::Value::Null)
+        .map_err(|_| "the checkout is no Git repository that can be read")?;
     let (extractor, project) = match index {
         Some(_) => (Extractor::Native, Project::default()),
         None => (
@@ -141,7 +154,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             })
     };
     if !authorized() {
-        return Err("wrong source".into());
+        return Err("the checkout is not the root of a clone with HEAD at this commit".into());
     }
     let cancel = AtomicBool::new(false);
     let backup = source
@@ -167,7 +180,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         // Only materialize approved, indexed blobs. Never use request paths
         // or dirty worktree bytes as the source of a response.
         if !root.is_absolute() || !root.is_dir() {
-            return Err("body root".into());
+            return Err("bodies has to be the absolute path of a directory".into());
         }
         let git = discover(&source.checkout, &scope).map_err(|_| "source")?;
         if git.head != job.commit {
@@ -252,5 +265,43 @@ fn main() {
         // Only the operator of this host sees it.
         eprintln!("publication rejected: {e}");
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_refused_job_says_why() {
+        let root = if cfg!(windows) { "C:/srv" } else { "/srv" };
+        let token = "a".repeat(64);
+        let mut source = Source {
+            scip: None,
+            checkout: root.into(),
+            cache: root.into(),
+            scratch: root.into(),
+            bodies: None,
+            publisher_sha256: format!("{:x}", Sha256::digest(token.as_bytes())),
+            commit: "c".into(),
+            expected: 1,
+            generation: 2,
+        };
+        let mut job = Job {
+            token,
+            repository: "shop".into(),
+            commit: "c".into(),
+            expected: 1,
+            generation: 2,
+        };
+        assert_eq!(refusal(&job, &source), None);
+        source.cache = "cache".into();
+        assert!(refusal(&job, &source).unwrap().contains("absolute"));
+        (job.expected, source.expected) = (2, 2);
+        assert!(refusal(&job, &source).unwrap().contains("higher"));
+        job.generation = 3;
+        assert!(refusal(&job, &source).unwrap().contains("FREECG_SOURCES"));
+        job.token = "b".repeat(64);
+        assert!(refusal(&job, &source).unwrap().starts_with("denied"));
     }
 }
