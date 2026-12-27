@@ -6,36 +6,65 @@
 
 //! Questions for the callers of one symbol. The list of them is the answer. Source of the
 //! symbols around it costs twenty times as much, and agents searched again after it.
-use super::{paths, seeds::precise, text::regex};
+use super::{
+    paths,
+    seeds::precise,
+    text::{opens_question, regex, spelled},
+};
 use freecg_overlay::catalog::Catalog;
 
 /// The symbol whose callers a query asks for, and nothing else.
 fn asked(query: &str) -> Option<&str> {
     // These ask for an explanation or a change, which needs source.
-    if regex!(r"(?i)\b(how|why|explain|change|changing|add|adding|fix|implement|rename|remove|replace|refactor)\b").is_match(query) {
+    let more = regex!(
+        r"(?i)\b(how|why|explain|chang(e|es|ing)|add(ing)?|fix|implement|rename|remove|replace|refactor)\b"
+    );
+    if more.is_match(query) {
         return None;
     }
-    let after = regex!(
-        r"(?i)\b(?:who calls|callers? (?:of|for)|(?:which|what|who|every|each|all|any|list|find|functions?|methods?|places?|code)\b[^.?!]*?\bcalls?(?: to)?)\s+(?:the )?(?:function |method )?`?([\w$]+(?:(?:::|[.#])[\w$]+)*)"
-    );
-    let before = regex!(
-        r"(?i)`?([\w$]+(?:(?:::|[.#])[\w$]+)*)(?:\(\))?`?(?:,| and)? (?:(?:its|direct|all) )*callers?\b"
-    );
-    let name = |r: &regex::Regex| Some(r.captures(query)?.get(1)?.as_str());
-    let name = name(after)
-        .filter(|n| !matches!(*n, "this" | "it" | "an" | "a"))
-        .or_else(|| name(before))?;
-    let last = |name: &str| name.rsplit(['.', ':', '#']).next().map(str::to_owned);
+    let word = regex!(r"[\w$]+(?:(?:::|[.#])[\w$]+)*");
+    let last = |name: &'_ str| name.rsplit(['.', ':', '#']).next().map(str::to_owned);
+    // Names of code. A word that opens a sentence is spelled like a type.
+    let mut names = Vec::new();
+    for w in word.find_iter(query) {
+        let opens = matches!(
+            query[..w.start()].trim_end().chars().last(),
+            None | Some('.' | '?' | '!' | ':')
+        );
+        let prose = opens || opens_question(query, w.as_str());
+        if spelled(w.as_str()) || precise(w.as_str()) && !prose {
+            names.push(w);
+        }
+    }
     // With a second symbol the question is about both.
-    let words = regex!(r"[\w$]+(?:(?:::|[.#])[\w$]+)*").find_iter(query);
-    let plain = regex!(
-        r"^(Which|Who|What|Where|Every|Each|List|Find|Show|Give|Return|Include|Exclude|Leave|Look|Only|Also|All|The)$"
+    if names
+        .iter()
+        .any(|w| last(w.as_str()) != last(names[0].as_str()))
+    {
+        return None;
+    }
+    let verb = regex!(
+        r"(?i)\b(?:who calls|(?:which|what|every|each|all|any|list|find|functions?|methods?|places?|code)\b[^?!]*?\bcall(?:s|ing)?(?: to)?)\s+(?:the )?(?:exact )?(?:function |method )?`?"
     );
-    let mut names = words
-        .map(|w| w.as_str())
-        .filter(|w| precise(w) && !plain.is_match(w));
-    let other = names.any(|w| last(w) != last(name));
-    (!other).then_some(name)
+    let after = verb.find(query).map(|v| v.end());
+    let noun =
+        regex!(r"(?i)\bcallers?\b").is_match(query) && !regex!(r"(?i)\bwhere\b").is_match(query);
+    if let Some(longest) = names.iter().max_by_key(|w| {
+        let own = w.as_str().starts_with("this.") || w.as_str().starts_with("self.");
+        (!own, w.len())
+    }) {
+        // `What does a call?` asks for the opposite.
+        let wanted = noun || after.is_some_and(|at| names.iter().any(|w| w.start() >= at));
+        return wanted.then_some(longest.as_str());
+    }
+    // A plain word is a name only in its place.
+    let plain = after.and_then(|at| word.find_at(query, at).filter(|w| w.start() == at));
+    let of = regex!(r"(?i)\bcallers? (?:of|for) (?:the )?`?([\w$]+)");
+    let own = regex!(r"(?i)^`?([\w$]+)`? callers?\b");
+    let name = plain.map(|w| w.as_str());
+    let name = name.or_else(|| Some(of.captures(query)?.get(1)?.as_str()));
+    name.or_else(|| Some(own.captures(query)?.get(1)?.as_str()))
+        .filter(|n| !matches!(*n, "this" | "it" | "an" | "a"))
 }
 
 /// The symbol, and the file that the query names with it.
@@ -73,6 +102,23 @@ mod tests {
             ),
             ("who calls the keepOrder", "keepOrder"),
             (
+                "Shop.keepOrder callers who calls keepOrder",
+                "Shop.keepOrder",
+            ),
+            (
+                "Find every function under src calling keepOrder. Include aliases",
+                "keepOrder",
+            ),
+            (
+                "Which methods call the exact Shop.keepOrder? Show paths and call sites.",
+                "Shop.keepOrder",
+            ),
+            ("All incoming calls to bar declared below src", "bar"),
+            (
+                "keepOrder callers of declaration in including tests",
+                "keepOrder",
+            ),
+            (
                 "Every caller of Shop.keepOrder including inherited this.keepOrder",
                 "Shop.keepOrder",
             ),
@@ -89,6 +135,8 @@ mod tests {
             "Which functions call keepOrder and sendMail",
             "keepOrder sendMail",
             "What does keepOrder call?",
+            "Which functions does keepOrder call",
+            "keepOrder callers Shop",
             "the callers of an endpoint need a token: where is that checked in checkToken",
         ] {
             assert_eq!(asked(query), None, "{query}");
