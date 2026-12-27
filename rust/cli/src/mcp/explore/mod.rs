@@ -323,7 +323,16 @@ pub fn run(
     let room = (budget.total * 9 / 10).saturating_sub(size + ENDING);
     let kept = ranked.order.len().min(passages::kept(room));
     let mut texts: HashMap<usize, sections::Section> = HashMap::new();
+    // The functions that the question names.
+    let mut named: HashSet<String> = HashSet::new();
     if let Some(topic) = topic {
+        for name in text::tokens(&symbols).iter().filter(|t| text::spelled(t)) {
+            let found = g.definitions(name)?;
+            let found: Vec<_> = found.iter().filter(|n| graph::callable(&n.kind)).collect();
+            if found.len() <= 3 {
+                named.extend(found.iter().map(|n| n.id.clone()));
+            }
+        }
         let order = &ranked.order[..ranked.order.len().min(most)];
         let mut of = Vec::new();
         for i in order {
@@ -341,7 +350,19 @@ pub fn run(
             .filter(|o| of.first().is_some_and(|f| f.path == o.file))
             .map(|o| o.lines);
         let tests = rank::about_tests(&query);
-        let chosen = passages::divide(topic, &parts, &of, room, tests, lead);
+        let near = passages::Near {
+            asked: &named,
+            calls: &|of| {
+                let ids = of.iter().map(|n| n.id.as_str());
+                if g.reach(ids.clone(), Outgoing).is_err() {
+                    return HashSet::new();
+                }
+                (ids.filter_map(|id| g.near(id, Outgoing).ok()).flatten())
+                    .map(|(n, _)| n.id.clone())
+                    .collect()
+            },
+        };
+        let chosen = passages::divide(topic, &parts, &of, room, tests, lead, near);
         for ((i, file), chosen) in order.iter().zip(&of).zip(&chosen) {
             if let Some(section) = files.passages(&file.symbols, chosen, topic) {
                 texts.insert(*i, section);
