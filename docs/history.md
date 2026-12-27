@@ -267,6 +267,18 @@ Measured with freeCG 1.0 (commit 61da6d7) on 22 December 2026 on an idle Windows
 
 ## Languages and kinds of files
 
+- **Rust items inside of macros, 3.0.0.** Rust projects often wrap whole functions in a macro that switches them on, such as `cfg_rt! { pub fn spawn() {} }`. freeCG skipped them, so `tokio::spawn` was missing, and links that go through such modules too. They are now read if the macro holds nothing but items. The judge is rust-analyzer with all features, and `score.py` counts:
+
+  | | Real links found | Links that are correct |
+  | --- | ---: | ---: |
+  | Tokio (5b726c6) | 36.6% to **79.0%** | 99.70% to **99.78%** |
+  | tokio-util | 53.9% to **89.2%** | **99.80%** to 99.73% |
+  | tokio-postgres | 95.8% to **98.0%** | 100% to 100% |
+  | tinyvec | 88.5% to **92.6%** | 100% to 100% |
+
+  Of the 38 crates in the accuracy test, 7 got more links and none lost one. Tokio was never in that test, which is why the gap went unseen.
+- **Answers that left out what was asked for, 3.0.0.** Found by looking at why agents spent more on Tokio with freeCG. A named function was cut although there was room for it. In `multi_thread worker.rs` the folder was looked up as a function. The note about the lines that are left of a long file was cut off. A question how something works now starts with the explanation at the top of a file, if a long one fits the question. The 98 questions of the search test find as much as before.
+- **Tighter answers, 3.0.0.** Replaying the questions that agents asked showed where the tokens went. A line number stood on every line and took a sixth of them, now it stands on every tenth. A class that was named showed only its head although the answer had room. The rest of the room went to short methods that nobody asked for, and a long one that fits the question was never shown. `task harness` in a question is now taken for `task/harness.rs`. Gaps name the functions that fit the question first. Tried and dropped: a shorter list of further files at the end. Codex (Sol) then needed a third call in all four runs.
 - **Lean 4** has its own scanner, because its syntax is not fixed. On projects not looked at before, 99.2% of its links were correct and 88% were found, from 67% to 92% per project ([accuracy](../baseline/accuracy/README.md#lean)). It is below the 90% of the other languages.
 - **Open namespaces of Lean, after 2.0.0.** Each scope had its own copy of all namespaces that are open there. Equal lists are now kept once. It matters in projects with many scopes and long `open` lines. Where each short file opens 200 namespaces (`large_project.py make DIR --files 40000 --opens 200`), peak memory of three runs went from 2.35-2.39 to 2.26-2.30 GB, at the same speed. Mathlib and the invented project without such lines gain nothing. All three graphs are the same.
 - **Emacs Lisp** is in from v64 on, with a reader of its own. Emacs judges it. Two projects were scored once and not used for a fix: 99.71% of their links are correct and 97.4% are found. All five projects have 99.84% and 89.2%, below the goal of 90%. The missed links of dash are the cause: they are in one file of examples, inside a macro that does not say if its arguments are code. The other four have 98.5% found ([accuracy](../baseline/accuracy/README.md#emacs-lisp)). In 42 projects all nodes and links of other languages are the same as before. What got worse: the program is 0.28 MB larger (109.89 to 110.17 MB, all features), and a repository with Emacs Lisp takes the time and memory to read it. Medians of 5 alternating rounds of `freecg index --cache EMPTY --repo REPO` on 6 threads of a Windows PC in use:

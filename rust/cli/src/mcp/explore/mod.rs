@@ -20,6 +20,7 @@ mod excerpt;
 mod flow;
 mod graph;
 mod named;
+mod overview;
 mod passages;
 mod paths;
 mod rank;
@@ -56,7 +57,7 @@ const NOT_SHOWN: &str = "**Not shown above — explore these names for their sou
 /// Stands for the summary until the last cut. It is as long as the marker of
 /// the reference, since lengths decide what fits.
 const SUMMARY: &str = "[[freecg-explore-summary---]]";
-const VERBATIM: &str = "> The code below is the **verbatim source** of these files, line-numbered and byte-for-byte identical to what the Read tool returns, read from your working tree, uncommitted edits included. It is NOT a summary, outline, or stale cache. Treat each block as a Read you have already performed: do not Read a file shown here.";
+const VERBATIM: &str = "> The code below is the **verbatim source** of these files from your working tree, uncommitted edits included. `<line>\\t` stands before every tenth line and the first of a block. Treat each block as a Read you have already performed: do not Read a file shown here.";
 
 /// Callers and callees of the entry points, in files that are already part of
 /// the result. A method that joins two named symbols matches no search.
@@ -255,6 +256,25 @@ pub fn run(
             group.nodes.retain(|n| chosen.contains(&n.id));
         }
     }
+    let overview = match topic {
+        Some(topic) => overview::find(g, &query, topic, budget.total)?,
+        None => None,
+    };
+    if let (Some(overview), Some(topic)) = (&overview, topic) {
+        let known = (ranked.groups.iter()).position(|group| group.file == overview.file);
+        let i = known.unwrap_or(ranked.groups.len());
+        if known.is_none() {
+            ranked.groups.push(rank::Group {
+                file: overview.file.clone(),
+                nodes: rank::best_in(g, &overview.file, topic)?,
+                score: 1,
+            });
+        }
+        if !ranked.groups[i].nodes.is_empty() {
+            ranked.order.retain(|at| *at != i);
+            ranked.order.insert(0, i);
+        }
+    }
     let ranked = &ranked;
     let lost = match names {
         true => named::lost(g, &symbols)?,
@@ -285,7 +305,10 @@ pub fn run(
         String::new(),
         String::new(),
     ];
-    lines.extend(blast::section(g, graph)?);
+    // Who asks how something works does not change it.
+    if !overview::asks_how(&query) {
+        lines.extend(blast::section(g, graph)?);
+    }
     lines.extend([
         "**Source Code**".into(),
         String::new(),
@@ -314,9 +337,13 @@ pub fn run(
                 score: topic.score(file).max(0.1),
             });
         }
-        let chosen = passages::divide(topic, &parts, &of, room, rank::about_tests(&query));
+        let lead = (overview.as_ref())
+            .filter(|o| of.first().is_some_and(|f| f.path == o.file))
+            .map(|o| o.lines);
+        let tests = rank::about_tests(&query);
+        let chosen = passages::divide(topic, &parts, &of, room, tests, lead);
         for ((i, file), chosen) in order.iter().zip(&of).zip(&chosen) {
-            if let Some(section) = files.passages(&file.symbols, chosen) {
+            if let Some(section) = files.passages(&file.symbols, chosen, topic) {
                 texts.insert(*i, section);
             }
         }

@@ -217,18 +217,21 @@ pub fn kept(room: usize) -> usize {
 
 /// Give `room` to the best parts of all files, which come best first. `each` are the things that
 /// the question asks for, if there are several. The first files keep a
-/// small part each.
+/// small part each. `lead` are lines of the first file that are shown in any case. That file is
+/// then there for them and does not count as the best one.
 pub fn divide<'s>(
     topic: &Topic,
     each: &[Topic],
     files: &'s [File],
     room: usize,
     tests: bool,
+    lead: Option<(u32, u32)>,
 ) -> Vec<Chosen<'s>> {
     let mut out: Vec<Chosen> = Vec::new();
     let mut parts: Vec<(usize, Part)> = Vec::new();
     let mut left = room;
-    let most = files.first().map_or(1.0, |f| f.score);
+    let first = usize::from(lead.is_some());
+    let most = files.get(first).or(files.first()).map_or(1.0, |f| f.score);
     for (i, file) in files.iter().enumerate() {
         let mut chosen = Chosen {
             excerpt: Excerpt::new(file.source.clone()),
@@ -236,7 +239,13 @@ pub fn divide<'s>(
             used: 0,
         };
         let mut own = combined(topic, each, file, &chosen.excerpt, tests);
-        if i < kept(room) {
+        if i < first {
+            if let Some((start, end)) = lead {
+                chosen.used += chosen.excerpt.cost(start, end);
+                chosen.excerpt.show(start, end);
+            }
+            left = left.saturating_sub(chosen.used + FILE + GAP * 2);
+        } else if i < kept(room) + first {
             // Without a word of the question the file is there for another reason.
             left -= match own.first() {
                 Some(best) => chosen.add(best, SMALL.min(left)),
@@ -244,7 +253,7 @@ pub fn divide<'s>(
             };
         }
         out.push(chosen);
-        let weight = (file.score / most).min(1.0) / (1.0 + LATER * i as f64);
+        let weight = (file.score / most).min(1.0) / (1.0 + LATER * i.saturating_sub(first) as f64);
         own.iter_mut().for_each(|part| part.score *= weight.powi(2));
         parts.extend(own.into_iter().map(|part| (i, part)));
     }

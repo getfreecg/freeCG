@@ -181,7 +181,9 @@ files ([`jars`](src/jars/mod.rs)). They only tell types: a library gets no nodes
 
 Rust edges follow imports, workspace crates, declared types, fields and
 generics. Standard library names and ambiguous matches stay unresolved, as do
-generic trait calls and macro-generated items. Crate names are derived from
+generic trait calls and macro-generated items. Items that are written inside of a macro,
+such as `cfg_rt! { pub fn spawn() {} }`, are read like others if the macro holds nothing
+but items. Crate names are derived from
 directories, not from Cargo.toml. `baseline/rust-audit/audit.py` checks the
 edges against rust-analyzer. See its docstring and
 [the results](../../baseline/rust-audit/summary.json).

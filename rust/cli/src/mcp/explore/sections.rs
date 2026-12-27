@@ -17,7 +17,7 @@ use super::{
     text::space,
 };
 use freecg_contracts::Direction::{Incoming, Outgoing};
-use freecg_overlay::catalog::Symbol;
+use freecg_overlay::catalog::{Symbol, Topic};
 use std::{
     cmp::Reverse,
     collections::{HashMap, HashSet},
@@ -317,8 +317,8 @@ impl Files<'_> {
     }
 
     /// The best parts for a question, which can be in symbols that the search did not find.
-    pub fn passages(&self, symbols: &[Symbol], chosen: &Chosen) -> Option<Section> {
-        let body = chosen.excerpt.text(symbols, 2);
+    pub fn passages(&self, symbols: &[Symbol], chosen: &Chosen, topic: &Topic) -> Option<Section> {
+        let body = (chosen.excerpt).text_for(symbols, 4, &|n| topic.covers(n));
         if !chosen.shows() {
             return None;
         }

@@ -66,13 +66,14 @@ const INSTRUCTIONS: &str = "Call freecg_explore before you search or read code: 
 
 # freeCG - code intelligence over a local knowledge graph
 
-Call `freecg_explore` before you read or search files, for questions and before edits. One call returns current, line-numbered source (`<n>\\t<line>`, safe to edit from) grouped by file, with the call path between the symbols you name, their callers and the tests that reach them. The index covers the current checkout, including uncommitted edits, and refreshes before every answer.
+Call `freecg_explore` before you read or search files, for questions and before edits. One call returns current source, safe to edit from, grouped by file, with the call path between the symbols you name, their callers and the tests that reach them. The index covers the current checkout, including uncommitted edits, and refreshes before every answer.
 
 ## How to ask
 
 - A question, a bug or an unfamiliar area: pass the question itself, or the symbol and file names that matter.
 - How X reaches Y: name both ends in one query, for example `loginUser createSession`. Do not piece the path together by hand.
 - Before editing a file or symbol: include its name. An overloaded name returns every matching body.
+- One call is often enough. Answer as soon as you can, without checking details that the question does not need.
 - More detail: a gap lists what it leaves out as `name:line`. Call it again with those names, all at once, instead of Read. Source it returned counts as read, so do not open or search it again.
 
 ## Other tools
@@ -114,7 +115,7 @@ pub fn list() -> Vec<Value> {
     let mut tools = vec![
         tool(
             "explore",
-            "PRIMARY TOOL: call it FIRST for almost any question and before an edit. How does X work, where or what is X, a bug, an unfamiliar area, or the symbols you are about to change. One call returns the current source of the relevant symbols grouped by file, with line numbers, the call path among them and what uses them. Name everything you want to see in one call. Treat the source as already read. A gap in a file lists what it leaves out as `name:line`: call this again with those names instead of Read.",
+            "PRIMARY TOOL: call it FIRST for almost any question and before an edit. How does X work, where or what is X, a bug, an unfamiliar area, or the symbols you are about to change. One call returns the current source of the relevant symbols grouped by file, the call path among them and what uses them. Name everything you want to see in one call. Treat the source as already read. A gap in a file lists what it leaves out as `name:line`: call this again with those names instead of Read.",
             json!({
                 "query": text("A question in plain words, or up to 24 symbol and file names (e.g. \"AuthService loginUser session.ts\"). `Type.method` tells namesakes apart. For a flow, name the symbols at both ends (e.g. \"loginUser createSession\")."),
                 "maxFiles": number("Leave this out, so that no named symbol is dropped. Maximum number of files to show source from, at most 20."),
@@ -268,6 +269,7 @@ pub fn run(
                 room,
                 cancel,
             )?;
+            let text = sparse(&text);
             let mut named = Vec::new();
             let mut made = String::new();
             for name in explore::named_in(string(args, "query")?) {
@@ -289,7 +291,7 @@ pub fn run(
         "callers" => c.calls(args, true, false),
         "callees" => c.calls(args, false, false),
         "impact" => c.impact(args),
-        "node" => c.node(args),
+        "node" => c.node(args, room),
         "status" => c.status(),
         "files" => Ok(truncate(files::list(work.catalog.files(), args))),
         _ => Err(Failure::Message("Unknown tool".into())),
@@ -402,6 +404,34 @@ fn at(line: u32) -> String {
     } else {
         format!(":{line}")
     }
+}
+
+/// Source with the line number only where a block starts and at every tenth line. Numbers took
+/// a sixth of the tokens of an answer.
+fn sparse(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let (mut fenced, mut next) = (false, 0);
+    for row in text.split_inclusive('\n') {
+        let number = |row: &str| {
+            let (number, rest) = row.split_once('\t')?;
+            Some((number.parse::<usize>().ok()?, rest.len()))
+        };
+        if row.starts_with("```") {
+            (fenced, next) = (!fenced, 0);
+        } else if let Some((n, rest)) = number(row).filter(|_| fenced) {
+            let rest = &row[row.len() - rest..];
+            let plain = n == next && n % 10 != 0 && number(rest).is_none();
+            next = n + 1;
+            if plain && !rest.starts_with("```") {
+                out += rest;
+                continue;
+            }
+        } else {
+            next = 0;
+        }
+        out += row;
+    }
+    out
 }
 
 pub(super) fn numbered(lines: &[&str], first: usize) -> String {
@@ -848,7 +878,7 @@ impl Context<'_> {
         Ok(truncate(lines.join("\n")))
     }
 
-    fn node(&self, args: &Value) -> Outcome<String> {
+    fn node(&self, args: &Value, room: usize) -> Outcome<String> {
         let code = args["includeCode"] == true;
         let file = args["file"]
             .as_str()
@@ -856,7 +886,7 @@ impl Context<'_> {
             .filter(|f| !f.is_empty());
         if args["symbol"].as_str().is_none_or(|s| s.trim().is_empty()) {
             if let Some(file) = file {
-                return self.file(file, args);
+                return self.file(file, args, room);
             }
         }
         let symbol = string(args, "symbol")?;
@@ -1055,7 +1085,7 @@ impl Context<'_> {
         Ok(out)
     }
 
-    fn file(&self, wanted: &str, args: &Value) -> Outcome<String> {
+    fn file(&self, wanted: &str, args: &Value, room: usize) -> Outcome<String> {
         let all = self.work.catalog.files();
         if all.is_empty() {
             return Ok("No files indexed.".into());
@@ -1164,7 +1194,7 @@ impl Context<'_> {
         for (i, line) in lines.iter().enumerate().skip(offset - 1).take(limit) {
             let row = format!("{}\t{line}", i + 1);
             let next = units(&row) + 1;
-            if size + next > 38000 && shown > 0 {
+            if size + next > room && shown > 0 {
                 break;
             }
             size += next;

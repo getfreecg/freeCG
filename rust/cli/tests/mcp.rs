@@ -161,7 +161,7 @@ fn changing_checkout(traversal: &str) {
         "**Exploration: total sum**\n\nFound 2 symbols across 1 file.",
         "- `sum` (a.ts:1) — 1 caller in `a.ts`",
         "**`a.ts`** — ",
-        "2\texport function total(){return sum(1);}",
+        "\nexport function total(){return sum(1);}",
     ] {
         assert!(answer.contains(part), "{part}: {answer}");
     }
@@ -210,7 +210,7 @@ fn changing_checkout(traversal: &str) {
         .contains("x+1"));
     let answer = mcp.ok("explore", json!({"query":"sum renamed"}));
     assert!(
-        answer.contains("1\t// moved\n2\texport function sum") && !answer.contains("total"),
+        answer.contains("1\t// moved\nexport function sum") && !answer.contains("total"),
         "{answer}"
     );
     let other = mcp.ok("explore", json!({"query":"sum total","projectPath":linked}));
@@ -252,12 +252,55 @@ fn changing_checkout(traversal: &str) {
     fs::remove_dir_all(root).unwrap();
 }
 
+/// A question how something works gets the text that explains it, which can be in a file with
+/// hardly any code.
+#[test]
+fn a_question_how_it_works_gets_the_explanation() {
+    let root = std::env::temp_dir().join(format!("freecg-how-{}", std::process::id()));
+    let (repo, cache) = (root.join("main"), root.join("cache"));
+    fs::create_dir_all(&repo).unwrap();
+    fs::create_dir(&cache).unwrap();
+    assert!(git(&repo, &cache, &["init", "-q", "-b", "main"]));
+    let mut about = "//! The depot.\n//!\n".to_owned();
+    for i in 0..20 {
+        about += &format!("//! Note {i} about something else.\n");
+    }
+    for i in 0..12 {
+        about += &format!("//! Rule {i}: a courier picks a parcel from the queue by its weight.\n");
+    }
+    about += "\npub mod van;\n";
+    fs::write(repo.join("lib.rs"), about).unwrap();
+    for i in 0..6 {
+        let code = format!("pub fn courier_parcel_{i}(queue: u32, weight: u32) -> u32 {{\n    // picks a parcel for the courier\n    queue + weight\n}}\n");
+        fs::write(repo.join(format!("part{i}.rs")), code).unwrap();
+    }
+    let mut mcp = Client::start(&repo, &cache, "direct");
+    let how = "How does a courier pick a parcel from the queue by weight?";
+    let answer = mcp.ok("explore", json!({ "query": how }));
+    let source = answer.split("**Source Code**").nth(1).unwrap();
+    assert!(
+        source.contains("Rule 0:") && source.contains("Rule 11:"),
+        "{answer}"
+    );
+    assert!(source.contains("pub fn courier_parcel_0"), "{answer}");
+    let first = source.find("**`lib.rs`**").unwrap();
+    assert!(first < source.find("**`part").unwrap(), "{answer}");
+    // A bug or a change is about the code.
+    let bug = "A courier picks the wrong parcel from the queue by weight";
+    let answer = mcp.ok("explore", json!({ "query": bug }));
+    let source = answer.split("**Source Code**").nth(1).unwrap();
+    let first = source.find("**`").unwrap();
+    assert!(source[first..].starts_with("**`part"), "{answer}");
+    drop(mcp);
+    let _ = fs::remove_dir_all(root);
+}
+
 /// The lines of each file in an `explore` answer, which must be those of the
 /// file, and the rest of its blocks, which must be gap markers.
 fn check_lines(repo: &Path, answer: &str) -> usize {
     // An answer at its ceiling is cut within a block.
     let answer = answer.split("\n\n... (output truncated").next().unwrap();
-    let (mut file, mut fenced, mut count) = (Vec::new(), false, 0);
+    let (mut file, mut fenced, mut count, mut at) = (Vec::new(), false, 0, 0);
     for line in answer.split('\n') {
         if let Some(rest) = line.strip_prefix("**`").filter(|_| !fenced) {
             let path = rest.split_once("`**").unwrap().0;
@@ -266,9 +309,21 @@ fn check_lines(repo: &Path, answer: &str) -> usize {
         } else if line.starts_with("```") {
             fenced = !fenced;
         } else if fenced && !line.starts_with("... (gap") {
-            let (number, text) = line.split_once('\t').expect(line);
-            assert_eq!(text, file[number.parse::<usize>().unwrap() - 1], "{line}");
+            // Only the first line of a block and every tenth has its number.
+            let number = |l: &str| l.split_once('\t')?.0.parse::<usize>().ok();
+            let text = match number(line) {
+                Some(n) => {
+                    at = n;
+                    line.split_once('\t').unwrap().1
+                }
+                None => line,
+            };
+            assert!(at > 0, "no number: {line}");
+            assert_eq!(text, file[at - 1], "{line}");
+            at += 1;
             count += 1;
+        } else {
+            at = 0;
         }
     }
     count
@@ -388,6 +443,56 @@ fn explore_shows_exact_lines_and_names_the_gaps() {
         sizes.push(json!(answer).to_string().len());
     }
     assert!(sizes[0] > 13_000 && sizes[1] < 16_000, "{sizes:?}");
+
+    // A long function that was asked for by name comes in full when there is room, also
+    // among many names. The folder of a named file is not a symbol.
+    fs::create_dir(repo.join("dry_dock")).unwrap();
+    let mut dock = "export function unloadVan() {\n".to_owned();
+    for i in 0..170 {
+        dock +=
+            &format!("  stack.push('a parcel on the shelf with number {i}, then the next one')\n");
+    }
+    dock += "}\n";
+    for i in 0..9 {
+        dock += &format!("export function dockStep{i}() {{\n  return {i}\n}}\n");
+    }
+    fs::write(repo.join("dry_dock/crane.ts"), dock).unwrap();
+    // Namesakes and a symbol named like the folder, which would take the room.
+    let mut stray = "export function dry_dock() {\n  return 'stray'\n}\n".to_owned();
+    stray += "export function dockStep0() {\n";
+    for i in 0..45 {
+        stray += &format!("  stack.push('something else that has the same name, line {i}')\n");
+    }
+    stray += "}\n";
+    fs::write(repo.join("stray.ts"), stray).unwrap();
+    let mut mcp = Client::start(&repo, &cache, "direct");
+    let names: Vec<String> = (0..9).map(|i| format!("dockStep{i}")).collect();
+    let query = format!("dry_dock crane.ts unloadVan {}", names.join(" "));
+    let answer = mcp.ok("explore", json!({ "query": query }));
+    for i in 0..170 {
+        assert!(answer.contains(&format!("number {i},")), "{i}: {answer}");
+    }
+    assert!(!answer.contains("'stray'"), "{answer}");
+    drop(mcp);
+
+    // A file that is too long for one answer says which lines are left.
+    let lines: Vec<String> = (1..=1500)
+        .map(|i| format!("export const parcelNumber{i} = {i}"))
+        .collect();
+    fs::write(repo.join("long.ts"), lines.join("\n")).unwrap();
+    for client in ["claude-code", "mistral-vibe"] {
+        let mut mcp = Client::start(&repo, &cache, "direct");
+        let hello = json!({"capabilities": {}, "clientInfo": {"name": client, "version": "1"}});
+        mcp.request("initialize", hello);
+        let answer = mcp.ok("node", json!({"file": "long.ts"}));
+        assert!(!answer.contains("output truncated"), "{client}: {answer}");
+        let last = answer.lines().filter(|l| l.contains("\texport ")).count();
+        assert!((200..1500).contains(&last), "{client}: {last}");
+        assert!(
+            answer.contains(&format!("(lines 1–{last} of 1500")),
+            "{client}: {last}"
+        );
+    }
     let _ = fs::remove_dir_all(root);
 }
 

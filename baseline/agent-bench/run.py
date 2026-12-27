@@ -37,6 +37,8 @@ directory for PATH and the name of the command, which the agent may then run. It
 "rules" file in the clone is added to the system prompt, as an agent would read
 it from the project: {"shell": ["DIR", "NAME"], "rules": "AGENTS.md"}.
 "rule" is a line that the user would add to the rules of the agent.
+"state" is the folder in the clone where a tool keeps its index. A task starts with that index
+as `prepare` made it, not with what an earlier run left.
 "repos" limits a tool to the repositories whose language it knows.
 
 A question with "fix" is a task: the agent changes the code. "commit" is then the commit
@@ -151,6 +153,10 @@ def prepare(tools, work):
                     subprocess.run(["bash", "-ec", place(TASKS[name]["setup"], repo, work)], check=True, cwd=repo)
             if arm == "none" or os.path.exists(repo + ".json"):
                 continue
+            state = tools[arm].get("state")
+            if state:
+                with open(os.path.join(repo, ".git", "info", "exclude"), "a", encoding="utf-8") as file:
+                    file.write("/%s/\n" % state)
             command = [fill(part, repo, work) for part in tools[arm]["index"]]
             start = time.perf_counter()
             done = subprocess.run(command, cwd=repo, env={**os.environ, **environment(tools[arm], repo, work)},
@@ -160,6 +166,8 @@ def prepare(tools, work):
             if done.returncode:
                 print((done.stdout + done.stderr)[-1500:])
                 continue
+            if state:
+                shutil.copytree(os.path.join(repo, state), repo + ".state")
             json.dump({"seconds": took, "commit": run(["git", "rev-parse", "HEAD"], cwd=repo).strip()}, open(repo + ".json", "w"))
 
 
@@ -323,6 +331,10 @@ def ask(tools, work, arm, name, number):
     extra, path_env, server = {"tools": [], "rules": [], "rule": os.devnull, "task": name in TASKS}, {}, None
     if name in TASKS:
         reset(repo)
+        state = tools.get(arm, {}).get("state")
+        if state:
+            shutil.rmtree(os.path.join(repo, state), ignore_errors=True)
+            shutil.copytree(repo + ".state", os.path.join(repo, state))
         path_env = {"PATH": os.path.join(repo + ".venv", "bin") + os.pathsep + os.environ["PATH"], "VIRTUAL_ENV": repo + ".venv",
                     "FREECG_BENCH_HIDE": os.path.join(work, "tests") + " " + os.environ.get("FREECG_BENCH_HIDE", "")}
     shell = tools.get(arm, {}).get("shell")

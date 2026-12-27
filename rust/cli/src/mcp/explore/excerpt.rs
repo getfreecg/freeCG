@@ -90,6 +90,16 @@ impl Excerpt {
     /// The lines with a marker for each gap, which has at most `names` names.
     /// `symbols` are all of the file.
     pub fn text(&self, symbols: &[Symbol], names: usize) -> String {
+        self.text_for(symbols, names, &|_| 0.0)
+    }
+
+    /// The same, with the names first that fit best.
+    pub fn text_for(
+        &self,
+        symbols: &[Symbol],
+        names: usize,
+        fits: &dyn Fn(&Symbol) -> f64,
+    ) -> String {
         let last = self.last();
         let tests = tests_from(&self.source).map_or(last, |l| l - 1);
         let mut out = String::new();
@@ -104,7 +114,8 @@ impl Excerpt {
             let inner = line > 1 && end < last;
             if inner && end - line < SMALL {
                 (line..=end).for_each(|l| out += &row(&self.source, l));
-            } else if let Some(marker) = marker(symbols, line..=end.min(tests), inner, names) {
+            } else if let Some(marker) = marker(symbols, line..=end.min(tests), inner, names, fits)
+            {
                 out += &marker;
             }
             line = end + 1;
@@ -124,12 +135,13 @@ pub fn tests_from(source: &Source) -> Option<u32> {
     inline.then(|| source.text[..at].matches('\n').count() as u32 + 1)
 }
 
-/// Definitions that start in a gap, longest first when not all fit.
+/// Definitions that start in a gap, best and then longest first when not all fit.
 fn marker(
     symbols: &[Symbol],
     lines: RangeInclusive<u32>,
     inner: bool,
     names: usize,
+    fits: &dyn Fn(&Symbol) -> f64,
 ) -> Option<String> {
     let mut found: Vec<&Symbol> = symbols
         .iter()
@@ -141,6 +153,7 @@ fn marker(
     }
     let more = found.len().saturating_sub(names);
     found.sort_by_key(|n| (Reverse(n.detail.end_line.saturating_sub(n.line)), n.line));
+    found.sort_by(|a, b| fits(b).total_cmp(&fits(a)));
     found.truncate(names);
     found.sort_by_key(|n| n.line);
     let mut names: Vec<String> = (found.iter())

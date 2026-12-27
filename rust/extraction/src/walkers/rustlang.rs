@@ -130,8 +130,7 @@ pub struct Walker<'t> {
 }
 
 pub fn extract(file_path: &str, source: &str) -> Result<EmitOut, String> {
-    let grammar = crate::walkers::langs::grammar_for("rust").ok_or("no rust grammar")?;
-    let tree = crate::trees::parse(&grammar, source)
+    let tree = crate::walkers::unwrap::parse(source)
         .ok_or_else(|| "parser returned null tree".to_string())?;
     if crate::walkers::rejects(tree.root_node()) {
         return Err("defer: the file has syntax errors".to_string());

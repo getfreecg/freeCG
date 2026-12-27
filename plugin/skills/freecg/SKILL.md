@@ -13,7 +13,7 @@ Use the `freecg_explore` MCP tool **before** grep, find or file reads when you n
 
 ## Querying the graph
 
-1. **Understand a feature, bug or architecture**: call `freecg_explore` with a question or the relevant symbol and file names. One call returns verbatim line-numbered source grouped by file, call paths, dependents and the tests that reach them.
+1. **Understand a feature, bug or architecture**: call `freecg_explore` with a question or the relevant symbol and file names. One call returns verbatim source grouped by file, call paths, dependents and the tests that reach them.
 2. **Trace a flow from A to B**: name both ends in one query, for example `submitPayment writeLedgerEntry`.
 3. **Look at one symbol**: find it with `freecg_search`, then use `freecg_node`, `freecg_callers`, `freecg_callees` or `freecg_impact`.
 4. **Query another checkout or worktree**: pass its directory as `projectPath`.

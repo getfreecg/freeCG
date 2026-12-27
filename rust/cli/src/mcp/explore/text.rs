@@ -114,10 +114,11 @@ pub fn spelled(token: &str) -> bool {
 
 /// Whether a query lists symbols rather than asks about a subject. The links
 /// between the symbols then say more than the words do. A few names among many
-/// plain words are details of a question.
+/// plain words are details of a question. Two names alone are a list too.
 pub fn lists_symbols(query: &str) -> bool {
     let (names, others) = names_and_others(query);
-    tokens(query).iter().filter(|t| spelled(t)).count() >= 3 && others <= names * 2
+    let listed = tokens(query).iter().filter(|t| spelled(t)).count();
+    listed >= 3 && others <= names * 2 || listed == 2 && tokens(query).len() == 2
 }
 
 /// Whether at least half of the words that carry meaning are spelled as

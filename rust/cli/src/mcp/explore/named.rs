@@ -32,7 +32,7 @@ use std::{
     rc::Rc,
 };
 
-pub const MORE: &str = "> A gap names what it leaves out as `name:line`. If you need one, pass its exact name to `freecg_explore`, several at once. That is cheaper than Read.";
+pub const MORE: &str = "> Answer now if this is enough. Each further call costs more than this one, and there is no need to look up a line number or to check what is shown. A gap names what it leaves out as `name:line`. If the answer would be wrong without one, pass all such names to `freecg_explore` in one call instead of Read.";
 /// Names that one query may ask for.
 const MOST_NAMES: usize = 32;
 /// Definitions of one name.
@@ -43,8 +43,9 @@ const TYPE_HEAD: u32 = 24;
 /// First lines of a long callable, and lines around its calls to other names.
 const CALL_HEAD: u32 = 14;
 const AROUND: u32 = 4;
-/// A longer neighbour is only named.
+/// A longer neighbour is only named, unless its name has several words of the query.
 const LONG_NEIGHBOUR: u32 = 80;
+const LONGEST_NEIGHBOUR: u32 = 160;
 /// The least score of a neighbour.
 const WEAKEST: f64 = 0.15;
 /// Room for a file's heading and gaps.
@@ -204,6 +205,9 @@ fn resolve(g: &Graph, query: &str, words: &Words, own: &HashSet<String>) -> Outc
     let prose = !alone && in_prose(query);
     let mut found: Vec<Found> = Vec::new();
     let names = words.names.iter().map(|n| (n, false));
+    // `net worker.rs` says where the file is and does not ask for a symbol `net`.
+    let place =
+        |name: &str| (words.files.iter()).any(|f| folder(f).split('/').any(|part| part == name));
     for (name, owner) in names.chain(words.owners.iter().map(|n| (n, true))) {
         let mut nodes = match symbols::qualified(name) {
             true => qualified(g, name)?,
@@ -234,6 +238,9 @@ fn resolve(g: &Graph, query: &str, words: &Words, own: &HashSet<String>) -> Outc
             if !kept.is_empty() {
                 nodes = kept;
             }
+        }
+        if place(name) && !nodes.iter().any(|n| words.files.contains(&n.file)) {
+            continue;
         }
         found.push(Found {
             name: name.clone(),
@@ -608,6 +615,10 @@ fn mentions(text: &str, names: &HashSet<&str>, own: &str) -> bool {
 /// them, and the members of the named types.
 fn neighbours(g: &Graph, query: &str, page: &Page, targets: &[Node]) -> Outcome<Vec<(f64, Node)>> {
     let subject = subject(query);
+    let hits = |n: &Symbol| {
+        let name = stems_of(&n.name);
+        subject.iter().filter(|w| name.contains(*w)).count()
+    };
     let ids = || targets.iter().map(|n| n.id.as_str());
     let mut scores: HashMap<String, (f64, Node)> = HashMap::new();
     let mut add = |n: Node, score: f64| {
@@ -628,14 +639,20 @@ fn neighbours(g: &Graph, query: &str, page: &Page, targets: &[Node]) -> Outcome<
         let inside = |m: &&Symbol| {
             callable(&m.kind) && m.line > n.line && m.detail.end_line <= n.detail.end_line
         };
-        for m in file.symbols.iter().filter(inside) {
+        // The others would fill the answer with what nobody asked for.
+        let about = |m: &&Symbol| hits(m) > 0;
+        for m in file.symbols.iter().filter(inside).filter(about) {
             add(g.adopt(m.clone()), 0.5);
         }
     }
     let tests = words_about_tests(query);
     let mut list: Vec<(f64, Node)> = (scores.into_values())
         .filter(|(_, n)| callable(&n.kind) || type_like(&n.kind))
-        .filter(|(_, n)| length(n) <= LONG_NEIGHBOUR && !generated(&n.file))
+        .filter(|(_, n)| {
+            let short = length(n) <= LONG_NEIGHBOUR;
+            short || (length(n) <= LONGEST_NEIGHBOUR && callable(&n.kind) && hits(n) > 1)
+        })
+        .filter(|(_, n)| !generated(&n.file))
         .filter(|(_, n)| tests || !is_test_file(&n.file))
         .filter(|(_, n)| !g.last(&n.file))
         .filter(|(_, n)| !page.covers(n))
@@ -647,15 +664,16 @@ fn neighbours(g: &Graph, query: &str, page: &Page, targets: &[Node]) -> Outcome<
         // Everybody calls a helper, so it says little about this question.
         let users = g.edges(&n.id, Incoming)?.len();
         *score /= (1.0 + users as f64).sqrt().max(1.5);
-        let name = stems_of(&n.name);
-        *score += subject.iter().filter(|w| name.contains(*w)).count() as f64 * 0.15;
+        // One word can be chance, as in `can_filter`. Several are what the query is about.
+        let words = hits(n);
+        *score += words as f64 * if words > 1 { 0.3 } else { 0.15 };
         // Another file costs a heading, and a declaration there says little.
         if page.files.iter().any(|f| f.path == n.file) {
             *score += 0.2;
         } else if length(n) < 3 {
             *score -= 1.0;
         }
-        *score -= f64::from(length(n)) * 0.003;
+        *score -= f64::from(length(n)) * if words > 1 { 0.0015 } else { 0.003 };
     }
     list.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.id.cmp(&b.1.id)));
     Ok(list)
@@ -864,6 +882,22 @@ pub fn answer(
     for path in paths {
         page.file(path, query, &names, largest, hard)?;
     }
+    // What was asked for comes in full before anything that was not. The shortest first,
+    // so that one long body does not take the room of several.
+    let mut whole: Vec<&Node> = targets.iter().collect();
+    whole.sort_by_key(|n| length(n));
+    let mut sum = page.size;
+    for n in whole {
+        let Some(range) = page.body(n)? else {
+            continue;
+        };
+        let at = page.files.iter().position(|f| f.path == n.file);
+        sum += at.map_or(0, |at| {
+            page.files[at].excerpt.cost(range.0, range.1) + MARKER
+        });
+        page.close_empty();
+    }
+    let largest = if sum <= hard { hard } else { largest };
     for (i, n) in targets.iter().chain(&rest).enumerate() {
         g.check()?;
         // Namesakes leave room for the surroundings.
@@ -934,6 +968,14 @@ pub fn answer(
             matches!(page.add(&n.file, &[range], limit), Ok(true))
         })
     });
+    // So far a longer type has only its head. If there is room, it is what was asked for.
+    let mut types: Vec<&Node> = (targets.iter())
+        .filter(|n| type_like(&n.kind) && length(n) > LONG_TYPE && length(n) <= LONGEST_NEIGHBOUR)
+        .collect();
+    types.sort_by_key(|n| length(n));
+    for n in types {
+        page.add(&n.file, &[(n.line, n.detail.end_line)], hard * 3 / 4)?;
+    }
     let about_tests = words_about_tests(query);
     let near = neighbours(g, query, &page, &targets)?;
     for (score, n) in near {
@@ -961,7 +1003,7 @@ pub fn answer(
     g.phase("neighbours");
     // Shorter gaps rather than less source.
     let mut text = String::new();
-    for names in [6, 3, 0] {
+    for names in [3, 0] {
         text = print(g, &page, &unknown, &vague, &cut, head.clone(), names);
         if units(&text) <= hard {
             break;
@@ -1140,7 +1182,7 @@ fn print(
         out.push('\n');
     }
     out += &format!(
-        "**Source of {count} file{}**\n\n> Verbatim from your working tree, uncommitted edits included, as `<line>\\t<text>`. Treat it as already Read: do not Read or Grep these lines again.\n",
+        "**Source of {count} file{}**\n\n> Verbatim from your working tree, uncommitted edits included. `<line>\\t` stands before every tenth line and the first of a block. Treat it as already Read: do not Read or Grep these lines again.\n",
         plural(count)
     );
     let languages: BTreeMap<&str, &str> = (g.catalog.files().iter())

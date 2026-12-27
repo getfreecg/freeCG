@@ -173,7 +173,7 @@ Where it finds less:
 
 We fixed mistakes in freeCG on many of these projects, so other code can score lower. In TypeScript and C++ about 40% of freeCG's links are in code that the compiler did not build, and they are not scored. [Rule, limits and every project](baseline/accuracy/README.md).
 
-**Agents spend less on code they do not know, for the same answer.** We compared three agents with and without freeCG 3.0, at low effort. The models know famous open-source projects by heart, so there is little left to save there. Your own code is closer to the first two columns:
+**Agents spend less on code they do not know, for the same answer.** We compared three agents with and without freeCG 3.0, at low effort. On famous open-source projects it saves little or costs more, and we are [looking into why](docs/agent-tests.md#a-fault-found-after-these-runs). Your own code is closer to the first two columns:
 
 | Change with freeCG | Measured | Code newer than the model | Every caller of a function | Famous projects |
 | --- | --- | ---: | ---: | ---: |
