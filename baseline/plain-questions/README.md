@@ -319,3 +319,8 @@ nine questions of `agent-queries` recall fell from 0.648 to 0.611 and `named` fr
 
 Tried and not taken: a bonus for functions that the best parts call or are called by. It showed
 0.433 to 0.454 of the places on the tuning half, without it 0.466.
+
+Also not taken: ordering the files by their best part next to their words. The best of eight
+settings put a right file first in 73 of the 151 tuning questions instead of 70, which can be
+chance. Of these questions, 120 get a right file, 95 of them among the first three. The file that
+comes first instead is often a neighbour of the right one.
