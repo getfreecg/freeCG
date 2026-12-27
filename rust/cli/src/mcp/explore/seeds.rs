@@ -96,6 +96,7 @@ pub fn seed(g: &Graph, query: &str, topic: Option<&Topic>, graph: &mut Subgraph)
         found.retain(|n| !test_path(&n.file));
         let shapes: Vec<Node> = found.iter().filter(|n| defines(n)).cloned().collect();
         found.retain(|n| callable(&n.kind));
+        let typed = !shapes.is_empty();
         // Many namesakes would mean nothing.
         if topic.is_some() && precise(token) && found.is_empty() && shapes.len() <= 3 {
             for n in shapes {
@@ -114,7 +115,9 @@ pub fn seed(g: &Graph, query: &str, topic: Option<&Topic>, graph: &mut Subgraph)
             found = around(g, token)?;
         }
         let precise = precise(token) || token.contains('/');
-        if !precise && topic.is_some() {
+        // `Raft` in a question is the type of that name rather than a method.
+        let word = typed && !spelled(token);
+        if (!precise || word) && topic.is_some() {
             found.retain(on_topic);
         } else if !precise && !found.is_empty() {
             // A plain English word counts only where the file also defines
@@ -149,7 +152,9 @@ pub fn seed(g: &Graph, query: &str, topic: Option<&Topic>, graph: &mut Subgraph)
                         n.file.to_lowercase(),
                         n.detail.qualified_name.to_lowercase(),
                     );
-                    types.iter().any(|t| file.contains(t) || name.contains(t))
+                    // The name itself says nothing, since all of them have it.
+                    let mut others = types.iter().filter(|t| **t != token.to_lowercase());
+                    others.any(|t| file.contains(t) || name.contains(t))
                 })
                 .take(4)
                 .cloned()

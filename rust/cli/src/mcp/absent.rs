@@ -7,7 +7,7 @@
 //! Files that a query names and the index does not have. The answer says so, and their
 //! names are not taken for symbols.
 use super::{
-    explore::{few_words, without},
+    explore::{few_words, spelled, without},
     tools::Outcome,
 };
 use crate::workspace::Workspace;
@@ -93,6 +93,7 @@ pub fn take(work: &Workspace, query: &str) -> Outcome<(String, String)> {
     }
     let tracked = inventory::tracked(&work.root, named.iter().map(|n| n.path.as_str()));
     let (mut there, mut missing) = (Vec::new(), Vec::new());
+    let mut text = false;
     for Named { word, path } in named {
         let tail = format!("/{path}");
         let mut found: Vec<&str> = (tracked.iter().map(String::as_str))
@@ -112,6 +113,7 @@ pub fn take(work: &Workspace, query: &str) -> Outcome<(String, String)> {
                     n => format!(" and {} more of that name", n - 1),
                 };
                 there.push(format!("`{first}`{more}"));
+                text |= TEXTS.iter().any(|end| path.ends_with(&format!(".{end}")));
             }
         } else if (inventory::language(&path).is_some_and(|l| l != "json") && path.len() > 4)
             || path.contains('/')
@@ -135,6 +137,18 @@ pub fn take(work: &Workspace, query: &str) -> Outcome<(String, String)> {
             "No file that is indexed or tracked by Git has the name {}.\n\n",
             missing.join(" or ")
         );
+    }
+    // A few words next to a text say what it is about. Code that shares them does not help.
+    let words: Vec<&str> = rest.split_whitespace().collect();
+    if text && (1..=3).contains(&words.len()) {
+        let mut code = false;
+        for word in &words {
+            code |= spelled(word) || work.catalog.named(word)?.iter().any(|n| n.name == *word);
+        }
+        if !code {
+            note += &format!("For code about it, ask for \"{}\" alone.", words.join(" "));
+            return Ok((String::new(), note));
+        }
     }
     if !few_words(&rest) {
         rest = query.to_owned();

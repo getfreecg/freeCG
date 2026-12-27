@@ -840,16 +840,17 @@ pub fn answer(
     for id in path {
         rest.extend(g.node(id)?);
     }
-    for f in found
-        .iter()
-        .filter(|f| !f.owner)
-        .chain(found.iter().filter(|f| f.owner))
-    {
-        rest.extend(
-            (f.nodes.iter())
-                .skip(usize::from(!f.weak && !f.owner))
-                .cloned(),
-        );
+    for f in found.iter().filter(|f| !f.owner) {
+        rest.extend(f.nodes.iter().skip(usize::from(!f.weak)).cloned());
+    }
+    for f in found.iter().filter(|f| f.owner) {
+        // The type is shown beside its member. In another file it is code that nobody asked
+        // for, and can be a namesake.
+        let name = f.name.to_lowercase();
+        let own = |n: &&Node| container(n).is_some_and(|c| c == name);
+        let files: HashSet<&str> = (targets.iter().filter(own).map(|n| n.file.as_str())).collect();
+        let beside = |n: &&Node| files.is_empty() || files.contains(n.file.as_str());
+        rest.extend(f.nodes.iter().filter(beside).cloned());
     }
     rest.retain(|n| seen.insert(n.id.clone()));
 
