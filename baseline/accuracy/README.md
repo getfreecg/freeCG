@@ -40,7 +40,8 @@ Each cell is correct / found in percent, and freeCG is bold. The links of all pr
 | [Gradle builds](#builds-of-maven-and-gradle) (3) | Gradle | **100.00** / **99.1** | not indexed | not indexed |
 | [Lean 4](#lean) (9) | Lean compiler | **99.34** / **88.7** | not indexed | not indexed |
 
-- **Which version:** the first 16 rows are freeCG 1.1 (commit 272e8c6). The others are from the builds that their sections name. They have not all been measured again with a later version.
+- **Which version:** the first 16 rows are freeCG 1.1 (commit 272e8c6). The others are from the builds that their sections name.
+- **Do they still hold?** For the first 16 rows, yes. On 2026-12-27 we indexed their 137 projects with 1.1 and with the code for 3.0 (commit b22db73) and compared the links. None of the 1,275,359 is gone, and 2,553 are new: 1,230 VB.NET constants, which Roslyn [confirms](#limits), and 1,323 others, almost all in Gradle scripts, which these compilers do not judge. [changed.py](changed.py) compares two graphs, [changed.json](changed.json) has every project.
 - **Where a figure comes from:** `python baseline/accuracy/table.py` makes this table from the counts in the files beside this page. The build of the website stops if this table or the one in the main README says something else.
 - **Not in the table:** [SQL](#sql) is counted by another rule. [Callbacks of TypeScript](#typescript-callbacks) and [library jars](#library-jars-for-java-kotlin-and-scala) are measured on their own.
 
