@@ -263,7 +263,6 @@ function home() {
   const accuracy = table('Language (projects)', 'freeCG correct', 'freeCG found', 'CodeGraph found');
   const speed = table('freeCG', 'SpannerCG', 'CodeGraph');
   const agent = table('Search and read only', 'With freeCG');
-  const newer = table('freeCG 1.0', 'freeCG 1.1');
   const languages = accuracy.map((r) => {
     const [, name, count] = r['Language (projects)'].match(/^(.*?) \((.*)\)$/);
     const other = /\d/.test(r['CodeGraph found']);
@@ -282,9 +281,9 @@ function home() {
     .replaceAll('{{version}}', version)
     .replace('{{languages}}', languages.join('\n'))
     .replace('{{saved}}', saved.join(''))
-    .replace('{{index}}', escape(row(newer, '', 'Index')['freeCG 1.1']))
+    .replace('{{index}}', escape(row(speed, '', 'Index VS Code').freeCG))
     .replace('{{demo}}', () => readFileSync(join(here, 'demo.json'), 'utf8').trim().replaceAll('<', '\\u003c'))
-    .replace('{{speed}}', bars('VS Code, 21,743 files. Medians on an idle Windows PC, freeCG 1.0. Shorter is better.', [
+    .replace('{{speed}}', bars('VS Code, 21,743 files. Medians on an idle Windows PC, freeCG 3.0. Shorter is better.', [
       ['Time to index', row(speed, '', 'Index VS Code')],
       ['Memory to index', row(speed, '', 'Memory to index VS Code')],
       ['See an edit', row(speed, '', 'See an edit in VS Code')],

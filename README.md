@@ -201,31 +201,21 @@ Over all seven projects the answers named 86% to 89% of the expected parts, with
 
 This is Claude with freeCG 1.0. In small trials, Mistral Vibe used about half the tokens and time with 2.2.0. Codex used 21% fewer tokens with 2.5.0 on code that it does not know, and saved nothing on well-known projects. [Claude, Codex and Vibe](docs/agent-tests.md)
 
-**It is fast, also on large code.** Medians of five rounds on an idle Windows PC:
+**It is fast, also on large code.** Medians on an idle Windows PC, with freeCG 3.0:
 
 | | freeCG | SpannerCG | CodeGraph |
 | --- | ---: | ---: | ---: |
-| Index VS Code (21,743 files) | **46 s** | 143 s | 262 s |
-| Memory to index VS Code | **3.0 GB** | 10.2 GB | 12.7 GB |
-| Answer a question about VS Code | **14 ms** | 8,524 ms | 452 ms |
-| See an edit in VS Code | **2.5 s** | 10.7 s | 44.7 s |
-| Index TypeORM (3,620 files) | **2.6 s** | 5.9 s | 7.6 s |
-| Answer a question about TypeORM | **9 ms** | 172 ms | 24 ms |
-| See an edit in TypeORM | **0.25 s** | 0.63 s | 0.93 s |
+| Index VS Code (21,743 files) | **20 s** | 151 s | 276 s |
+| Memory to index VS Code | **2.2 GB** | 9.8 GB | 12.2 GB |
+| Answer a question about VS Code | **22 ms** | 8,846 ms | 460 ms |
+| See an edit in VS Code | **1.3 s** | 10.9 s | 45.8 s |
+| Index TypeORM (3,620 files) | **1.2 s** | 6.3 s | 7.8 s |
+| Answer a question about TypeORM | **13 ms** | 172 ms | 24 ms |
+| See an edit in TypeORM | **0.24 s** | 0.64 s | 0.74 s |
 
-freeCG 1.0 was measured here. Other tools win in places: `impact` on TypeORM takes 9 ms in freeCG and 2 to 3 ms in the others. [All figures](docs/release-candidate.md#speed-and-size).
+Other tools win in places: `impact` on TypeORM takes 10 ms in freeCG and 3 to 4 ms in the others, and the first edit of VS Code after a start 2 s instead of about 1 s. [All figures](docs/release-candidate.md#speed-and-size).
 
-freeCG 1.1 is faster again. VS Code on the same PC, medians of three rounds:
-
-| | freeCG 1.0 | freeCG 1.1 |
-| --- | ---: | ---: |
-| Index | 48 s | **27 s** |
-| Disk space of the index | 1.9 GB | **1.0 GB** |
-| First answer after an edit | 6.1 s | **4.0 s** |
-| Later answers after an edit | 2.6 s | **2.4 s** |
-| Peak memory while editing | **3.1 GB** | 3.6 GB |
-
-It also indexes a repository with over 100,000 files, on which 1.0 ran out of memory, in about 4 minutes. [Measurements](docs/history.md#the-first-index-and-memory).
+It also indexes repositories with over 100,000 files. [Measurements](docs/history.md#the-first-index-and-memory).
 
 **It finds the code a question is about.** We asked 51 questions in plain English and by name about five projects that played no part in tuning, and checked which files the answer showed:
 
@@ -301,7 +291,7 @@ The environment variable `FREECG_CACHE` or the option `--cache DIR` chooses anot
 ## What it does not do yet
 
 - **Other languages.** CUDA and Metal are read as C++, so code that only they allow can be missed. HCL files of Terragrunt, Packer and Nomad are read like Terraform, but no compiler has checked their links. For VB.NET, constants are linked in their own file only, as in C#, and most links to fields are left out. In Java, Kotlin and Scala, a call whose type comes from a library outside the repository gets a link only if a build has [downloaded the jar](rust/extraction/README.md#library-jars) on this machine.
-- **Very large repositories.** Memory grows with the source: Mathlib needs 2.2 GB and VS Code 2.0 GB. From 1.1 on, a repository with over 100,000 files and several gigabytes of source needs about 14 GB, where 1.0 ran out of memory at 42 GB. An edit of a Lean file there takes 1 to 2 seconds. In projects of 4,096 files or more, freeCG links only the edited files and those that mention what changed. It links everything again after a new or removed file, a change to a very widely used name, or a changed declaration in Ruby, Lua or Objective-C. The first index can take minutes. Leave out large folders of data or generated code with [`exclude`](rust/cli/README.md#project-settings) before you start it. VS Code (21,743 files) takes 27 s and 2.0 GB of memory to index, and 1 GB of disk. An answer after an edit takes 2.4 s and up to 3.6 GB there, and 4 s for the first edit after a start. In a repository of 3,600 files it takes 0.3 s.
+- **Very large repositories.** Memory grows with the source: Mathlib needs 2.2 GB and VS Code about the same. From 1.1 on, a repository with over 100,000 files and several gigabytes of source needs about 14 GB, where 1.0 ran out of memory at 42 GB. An edit of a Lean file there takes 1 to 2 seconds. In projects of 4,096 files or more, freeCG links only the edited files and those that mention what changed. It links everything again after a new or removed file, a change to a very widely used name, or a changed declaration in Ruby, Lua or Objective-C. The first index can take minutes. Leave out large folders of data or generated code with [`exclude`](rust/cli/README.md#project-settings) before you start it. VS Code (21,743 files) takes 20 s and 2.2 GB of memory to index, and 1.2 GB of disk. An answer after an edit takes 1.3 s and up to 2.9 GB there, and 2 s for the first edit after a start. In a repository of 3,600 files it takes 0.24 s.
 
 [The progress tracker](PROGRESS.md) has the current state, and [the record](docs/history.md) what was built and measured, including results that went against us.
 

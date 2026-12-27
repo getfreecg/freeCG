@@ -4,37 +4,38 @@ How fast freeCG is, what agents save with it and what a team server can do. Each
 
 ## Speed and size
 
-Measured with freeCG 1.0 (commit 61da6d7) on 22 December 2026 on an idle Windows 11 PC with 24 threads. Medians of 5 rounds with a new index each, and the tool order rotated. All tools answer the same 30 names through their own MCP server.
+Measured with the code of freeCG 3.0 (commit b22db73) on 27 December 2026 on an idle Windows 11 PC with 24 threads. Medians of 5 rounds for TypeORM and 3 for VS Code, with a new index each, and the tool order rotated. All tools answer the same names through their own MCP server.
 
-| | freeCG | SpannerCG | CodeGraph |
+| | freeCG | SpannerCG | CodeGraph 1.6.7 |
 | --- | ---: | ---: | ---: |
 | **VS Code (21,743 files)** | | | |
-| Index | **46 s** | 143 s | 262 s |
-| Peak memory of an index | **3.0 GB** | 10.2 GB | 12.7 GB |
-| Index on disk | **2.0 GB** | 2.3 GB | 2.7 GB |
-| First answer that has an edit | **2.5 s** | 10.7 s | 44.7 s |
-| Answers before that without the edit | **0** | 75 | 1,461 |
-| Peak memory while serving | 3.0 GB | 4.4 GB | **2.7 GB** |
-| `explore` | **14 ms** | 8,524 ms | 452 ms |
-| `callers` | **1.1 ms** | 98 ms | 1.5 ms |
-| `impact` | **1.2 ms** | 98 ms | 1.9 ms |
+| Index | **20.3 s** | 151 s | 276 s |
+| Peak memory of an index | **2.2 GB** | 9.8 GB | 12.2 GB |
+| Index on disk | **1.2 GB** | 2.3 GB | 2.7 GB |
+| First answer that has an edit | **1.3 s** | 10.9 s | 45.8 s |
+| The same, first edit after a start | 2.0 s | 1.2 s | **1.0 s** |
+| Answers before that without the edit | **0** | 44 | 907 |
+| Peak memory while serving | 2.9 GB | 4.4 GB | **2.8 GB** |
+| `explore` | **22 ms** | 8,846 ms | 460 ms |
+| `callers` | 1.5 ms | 100 ms | 1.5 ms |
+| `impact` | **1.6 ms** | 100 ms | 1.9 ms |
 | **TypeORM (3,620 files)** | | | |
-| Index | **2.6 s** | 5.9 s | 7.6 s |
-| Peak memory of an index | **260 MB** | 1,669 MB | 1,253 MB |
-| Index on disk | **101 MB** | 127 MB | 124 MB |
-| First answer that has an edit | **0.25 s** | 0.63 s | 0.93 s |
-| Answers before that without the edit | **0** | 274 | 291 |
-| Peak memory while serving | **259 MB** | 467 MB | 461 MB |
-| `explore` | **8.9 ms** | 172 ms | 24 ms |
-| `callers` | 1.2 ms | 2.7 ms | **1.2 ms** |
-| `impact` | 9.3 ms | 3.1 ms | **2.4 ms** |
+| Index | **1.2 s** | 6.3 s | 7.8 s |
+| Peak memory of an index | **289 MB** | 1,662 MB | 1,266 MB |
+| Index on disk | **56 MB** | 127 MB | 124 MB |
+| First answer that has an edit | **0.24 s** | 0.64 s | 0.74 s |
+| Answers before that without the edit | **0** | 270 | 276 |
+| Peak memory while serving | **241 MB** | 467 MB | 479 MB |
+| `explore` | **12.5 ms** | 172 ms | 24 ms |
+| `callers` | 1.6 ms | 3.0 ms | **1.3 ms** |
+| `impact` | 10.2 ms | 3.6 ms | **2.6 ms** |
 
-- **Where others win:** `impact` on TypeORM is slower in freeCG, which follows more links there. On VS Code, CodeGraph uses less memory while it serves. `callees` is about 0.3 ms faster in CodeGraph on TypeORM. On Hono all small lookups take about 1 ms in every tool.
-- The first edit after a start is slower. On VS Code freeCG took 5.9 s for it. SpannerCG (1.4 s) and CodeGraph (1.5 s) were faster there, and much slower for every edit after it.
-- freeCG waits for its index, so no answer is out of date. The others answer at once from the old index, and the table counts those answers.
+- **Where others win:** `impact` on TypeORM is slower in freeCG, which follows more links there. On VS Code, CodeGraph uses slightly less memory while it serves. The first edit of VS Code after a start is faster in both others, and every edit after it much slower. On Hono all small lookups take about 1 ms in every tool.
+- **Against [freeCG 1.0](history.md#speed-of-10):** the first index takes less than half the time, and an edit of VS Code half. `explore` got slower, 14 to 22 ms on VS Code and 9 to 12.5 ms on TypeORM.
+- freeCG waits for its index, so no answer is out of date. The others answer at once from the old index, and the table counts those answers over all rounds.
+- CodeGraph crashed once while it indexed VS Code. That run was repeated.
 - SpannerCG and CodeGraph ran without their background service, so that every round started fresh.
-- Tectum on TypeORM: 12.2 s for its first map, 1.6 GB, 37 MB on disk, 1.1 s for a question and 12.4 s for one after an edit. It starts a new process for each command.
-- [Raw data](../baseline/final) with Hono and the 95th percentiles.
+- [Raw data](../baseline/final/speed-3.0.json.gz), with Hono and every single time.
 
 ## Agent benchmark
 
