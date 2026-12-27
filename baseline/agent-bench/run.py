@@ -169,7 +169,9 @@ def claude(question, repo, server, extra, path_env):
         total = lambda usage: sum(usage.get(k) or 0 for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens"))
         own = [usage for usage, parent in used.values() if not parent]
         return dict(answer=result["result"], cost=result["total_cost_usd"], tokens=sum(total(u) for u, _ in used.values()), context=total(own[-1]),
-                    calls=calls, connected=connected, usage=result.get("usage"))
+                    calls=calls, connected=connected, usage=result.get("usage"),
+                    # Another model can step in for the one that was asked.
+                    models={m: u["outputTokens"] for m, u in result.get("modelUsage", {}).items() if u.get("outputTokens")})
     return command, {**env, **path_env}, read
 
 

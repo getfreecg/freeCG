@@ -28,6 +28,7 @@ mod seeds;
 #[cfg(test)]
 mod shared;
 mod text;
+mod users;
 
 use super::tools::{plural, prefix, string, units, Outcome};
 use budget::Budget;
@@ -41,6 +42,7 @@ use std::{
     collections::{HashMap, HashSet},
     sync::{atomic::AtomicBool, Arc},
 };
+pub use users::of as callers_wanted;
 
 /// Room for the names at the end of the answer, next to a tenth of the whole.
 const ENDING: usize = 1500;
