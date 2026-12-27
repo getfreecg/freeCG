@@ -242,6 +242,7 @@ Measured with freeCG 1.0 (commit 61da6d7) on 22 December 2026 on an idle Windows
 
 ## Codex and Mistral Vibe
 
+- **Codex and Vibe by price, 27 December 2026.** Neither reports a cost, so we had compared all their tokens. Most of those are read again from the cache, where they cost 8 to 20 times less. By list price (`python baseline/agent-bench/price.py`) the savings of Mistral hold, at 33 to 57%. Those of Codex do not, except for finding callers: on other questions Sol costs 7% less to 2% more with freeCG and Astra 19 to 30% more. The figures for Codex and Vibe further below count tokens. Also tried since 3.0 on the same ten questions, two runs each: answers of up to 38,000 characters for Codex. They held 48% of the lines that agents cite and not 40%, but raised the cost against no freeCG from -4% to +4% for Sol and from +17% to +27% for Astra (with output at six times the price of input).
 - **Who calls this, 3.0.** A question for the callers of one symbol now gets all of them from `freecg_explore`, with the code of each call and no other source: 1,100 to 5,100 characters. Before, it got about 22,000 characters of source and a list that stopped after four files, and the agents searched again. Agents had to list all callers of functions in TypeORM and VS Code that a script picked at random, with the TypeScript compiler as the judge. Mean tokens per question against no freeCG, at low effort:
 
   | | Before (8 functions, 2 runs each) | After (7 other functions, 1 run each) |
