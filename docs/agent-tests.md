@@ -103,7 +103,7 @@ Claude and Vibe save at high effort too. Astra looks further with freeCG and pay
 
 **Tried and dropped**
 
-- **Only a list of files and symbols instead of code.** The first answer is less than half as long, but the agent then has to fetch the code. Mistral saved less than half as much with it (3 or 4 runs per question), and on Excalidraw, OkHttp and VS Code it used more tokens than without freeCG.
+- **Only a list of files and symbols instead of code.** The first answer is less than half as long, but the agent then has to fetch the code. Mistral saved less than half as much with it (4 runs per question), and on Excalidraw, OkHttp, Gin and VS Code it used more tokens than without freeCG. It named slightly more of the expected parts (81% instead of 77%).
 - **Telling Codex to read directly when it knows the code.** On raft and scrapy it used more tokens than without the rule, with both models (3 runs per question).
 
 ## How we tested, and the limits
