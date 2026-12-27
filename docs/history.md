@@ -325,3 +325,86 @@ The record behind the [progress tracker](../PROGRESS.md), by topic: what changed
 - **Typed map cost** split [12 paired runs](../baseline/syntax-v34-scoped.json) evenly against 139acaa. Median extraction was 570.5 ms versus 569.4 ms.
 - **Local verification** passed 340 workspace tests, 22 kernel tests and both SQLite fixture sets.
 - **Early graph comparison.** All 5,395 nodes matched, and Rust left out 1,586 [reference edges](../baseline/source-graph.json). Their breakdown is under [verified differences](../PROGRESS.md#verified-differences). Later work compares with compilers, see below.
+
+## Releases
+
+- **[1.1.0](https://github.com/getfreecg/freeCG/releases/tag/v1.1.0)** was released on that day. With its published archives the local [drills](../baseline/drills/README.md) pass on Windows and Linux: install, upgrade from 1.0.0, rollback, damage, restore and migration. The team server drills were not repeated.
+- **[1.2.0](https://github.com/getfreecg/freeCG/releases/tag/v1.2.0)** was released on 24 December 2026. With its published archives the same local drills pass on Windows and Linux, upgraded from 1.1.0. The team server drills were not repeated.
+- **[1.2.1](https://github.com/getfreecg/freeCG/releases/tag/v1.2.1)** and **[1.2.2](https://github.com/getfreecg/freeCG/releases/tag/v1.2.2)** followed on the same day with fixes: a crash on variables that stand for each other, partial clones, and terminal windows that flashed up on Windows. The same drills pass on Windows and Linux, upgraded from the version before.
+- **[2.0.0](https://github.com/getfreecg/freeCG/releases/tag/v2.0.0)** was released on 24 December 2026. The same drills pass with its published archives on Windows and Linux, upgraded from 1.2.2. On macOS and ARM Linux GitHub installed it and indexed this repository, nothing more was tried there.
+- **2.0.1** followed on 25 December 2026 with faster edits in large projects, a faster first index and fixes. [What changed](https://github.com/getfreecg/freeCG/releases/tag/v2.0.1). The same drills pass with its published archives on Windows and Linux, upgraded from 2.0.0. The damage drill first had to learn the new name of the stored parse results. On macOS and ARM Linux nothing was tried by hand.
+- **2.0.2** followed on the same day with faster edits in large projects of most languages and a fix for a crash on C#. [What changed](https://github.com/getfreecg/freeCG/releases/tag/v2.0.2). The same drills pass with its published archives on Windows and Linux, upgraded from 2.0.1. On macOS and ARM Linux nothing was tried by hand.
+- **2.0.3** followed on 26 December 2026. It starts faster in large projects and needs less memory for the first index of Lean. [What changed](https://github.com/getfreecg/freeCG/releases/tag/v2.0.3). The same drills pass with its published archives on Windows and Linux, upgraded from 2.0.2. On macOS and ARM Linux nothing was tried by hand.
+- **2.1.0** followed on the same day. It finds the files of a question more often, also from earlier commits, and says what it knows about named files that are not indexed. [What changed](https://github.com/getfreecg/freeCG/releases/tag/v2.1.0). The same drills pass with its published archives on Windows and Linux, upgraded from 2.0.3. On macOS and ARM Linux nothing was tried by hand.
+- **2.2.0** followed on the same day. Codex uses it without a rule, Mistral Vibe gets answers that it passes on whole, and large projects are updated faster after an edit that only adds code. [What changed](https://github.com/getfreecg/freeCG/releases/tag/v2.2.0). The same drills pass with its published archives on Windows and Linux, upgraded from 2.1.0. On macOS and ARM Linux nothing was tried by hand.
+- **2.3.0** followed on the same day. Large projects are updated faster after an edit that changes or removes code or comments. [What changed](https://github.com/getfreecg/freeCG/releases/tag/v2.3.0). The same drills pass with its published archives on Windows and Linux, upgraded from 2.2.0. On macOS and ARM Linux nothing was tried by hand.
+- **2.4.0** followed on the same day. It reads CUDA and Metal, shows matching code outside of functions, and updates large PHP projects faster. [What changed](https://github.com/getfreecg/freeCG/releases/tag/v2.4.0). The same drills pass with its published archives on Windows and Linux, upgraded from 2.3.0. On macOS and ARM Linux nothing was tried by hand.
+- **2.5.0** followed on 2026-12-27. Answers show more of the lines that matter, and agents can take their first index from the team server. [What changed](https://github.com/getfreecg/freeCG/releases/tag/v2.5.0). The same drills passed from 2.4.0 to 2.5.0 and back, on Windows and Linux.
+
+## The decision for 1.0
+
+The owner approved 1.0 on 22 December 2026, once Lean 4 was included and measured. This was the report. "The table" in it is the one of that day.
+
+### Was it ready?
+
+| Condition for 1.0 | State |
+| --- | --- |
+| More correct and more found than SpannerCG and CodeGraph in every measured language | Met over all projects of each language |
+| Over 90% found and correct in every language | Met over all projects. On held-out projects alone, Ruby (89.8%), C++ (88.2%) and Kotlin (87.5%) miss it |
+| A commit does not write a new index | Met: 0.1 to 0.2 MB for a one-file commit in TypeORM, before 242 MB |
+| The same on the team server | Met: about 2 MB for a one-file commit in TypeORM, before 482 MB |
+| Install, upgrade, rollback, backup and restore work | Met on Windows and Linux, see [drills](../baseline/drills/README.md) |
+| Speed, memory and CSR on a quiet machine | Done, see below |
+| Agent benchmark against no tool, SpannerCG and CodeGraph | Done, freeCG has the best average in time, cost, tokens and calls |
+
+Ready for 1.0, with one choice for the owner. The three held-out results below 90% are the only condition that is not met in its strictest reading. In each of the 137 projects on its own, freeCG still finds more links than both other tools, and neither has a higher share of correct ones. The lowest are kramdown (Ruby, 75.7% found), yaml-cpp (82.4%) and snappy (84.0%, both C++). Waiting for these would delay a version that is already ahead.
+
+### What 1.1 changed
+
+Work for 1.1 on 23 December 2026 changed these points, measured with commit 272e8c6 where nothing else is said:
+
+- **Over 90% found on held-out projects** is now met in the 14 languages that have such projects in the scored set. Lowest are Ruby (92.4%), Scala (92.9%) and Go (94.1%). C++ has 97.9% and Kotlin 99.3%. The TypeScript project there was read during this work, so it is no longer unseen. Two new ones gave 89.5% (Verdaccio) and 94.8% (Vite) at first sight.
+- **Lean stays below 90%**: 88.7% over nine projects, 88.3% without the tuned ones. The rest needs Lean's own elaboration. If the project was built with Lake, freeCG now reads what the compiler found. The same files are then source and judge, so there is no accuracy figure for that. With a build that was out of date, none of 16,121 links was missing from a new one.
+- **Very large repositories:** the project that did not finish in 1.0 now takes 4 minutes and 14 GB. In projects where thousands of classes share method names, linking no longer takes quadratic time.
+- **VS Code** takes 26.8 s to index and 1.0 GB of disk, where 1.0 takes 48.1 s and 1.9 GB on the same quiet PC. An answer after an edit takes 2.4 s, before 2.6 s, and the first one 4.0 s, before 6.1 s. Such an edit needs more memory at its peak: 3.64 GB, before 3.12 GB. The tables of this report still show 1.0.
+
+### Acceptance of the open goals
+
+| Goal | Test | Result |
+| --- | --- | --- |
+| 10 Extraction | No unexplained difference from the reference | Met: 25 comparisons pass, each accepted difference has a reason. This is not an identical graph: compilers show many links of the reference to be wrong, so freeCG leaves those out |
+| 11 CLI and MCP | Local indexing and queries on Windows and Linux without Node, SDK or database server | Met, by drills with the release archives |
+| 12 Release | Commands, raw data, correctness, throughput, errors, latency, memory, disk | Met by this report. All figures are measurements, none are projections |
+
+### Correctness
+
+- [Accuracy](../baseline/accuracy/README.md) compares links with a compiler or type checker in 137 projects and 16 languages. The page lists every result and the links that could not be judged. CodeGraph is slightly ahead on correct links in PHP when the exact line counts.
+- An edit, commit, branch switch or restart gives the same graph as a new index. 3,840 random steps and 49 steps of this repository's history were compared.
+- 25 comparisons with the TypeScript reference and the PostgreSQL suite pass. Each accepted difference has a written reason.
+
+### Lean 4, and the build of 1.0
+
+Lean 4 was added after the measurements above. On 22 December 2026 the build with Lean was scored again, on a PC in use:
+
+- All 137 projects give the same counts of confirmed, wrong and found links as before. The change to Lean did not touch other languages.
+- On Lean projects that had not been looked at before, 99.2% of the links were correct and 88% were found, from 67% (lean4lean) to 92% (CSLib). That is below the 90% of the other languages. freeCG leaves out names that only Lean's own elaborator can resolve. [All ten measurements](../baseline/accuracy/README.md#lean).
+- Neither SpannerCG nor CodeGraph 1.6.7 indexes Lean.
+- An index takes as long as in 0.3.0-beta.2. Medians of 7 alternating rounds: TypeORM 3.6 s and 3.9 s in the beta, OkHttp 2.0 s in both, Rich 0.52 s in both, Spectre.Console 1.1 s in both.
+
+| Index of | Lean files | Time, 3 rounds | Index on disk |
+| --- | ---: | ---: | ---: |
+| Mathlib | 9,428 | 26 to 30 s | 326 MB |
+| Lean itself | 2,890 | 8 to 10 s | 113 MB |
+| Verso | 799 | 1.3 to 1.9 s | 12 MB |
+| Batteries | 297 | 0.7 to 1.0 s | 4 MB |
+
+Mathlib peaked at 2.2 GB of memory on Linux.
+
+### Limits of 1.0
+
+- Links come from syntax, without a type checker. Names that only exist at run time have no link, and answers say where such calls are.
+- 42 languages are indexed and 17 are measured. Most links to VB.NET fields and constants are left out. Resolving VB.NET by type made its index up to twice as slow (staxrip 0.67 s to 1.25 s, DiskImageTool 0.61 s to 1.10 s).
+- Memory grows with the source. A repository with over 100,000 files and several gigabytes of source used 42 GB before its index was complete, and the run was stopped ([#37](https://github.com/getfreecg/freeCG/issues/37)).
+- The team server of 1.0 has no TLS. Later versions have it. It has no user accounts beyond a token file.
+- After a return to 0.2.0-beta.1, offline graphs need one `freecg refresh`.
+- No macOS drill has run outside CI.

@@ -36,8 +36,6 @@ What happens next:
 - The old version finds its own indexes. It parses nothing again and answers as before.
 - Both versions can use one cache, also in turns.
 
-0.2.0-beta.1 has no `report` and no `dashboard`.
-
 ## The cache
 
 It holds names, signatures and comments from your source, and from 2.3.0 on in projects of 4,096 files or more also the text of up to 64 files that you edited. It is a folder of your user account:
@@ -80,7 +78,6 @@ We cut files short, emptied them and flipped single bits. No answer was wrong.
 
 - Damaged parse results are ignored and made again.
 - A damaged index gives an error that names the directory to delete. Delete it and run the command again.
-- In 0.2.0-beta.1 the error only says `inconsistent data`. The remedy is the same.
 
 ## Move from SpannerCG
 
