@@ -90,11 +90,26 @@ def sections(text):
     return found
 
 
+def numbers(code):
+    """The lines of a block. From 3.0 on only the first after a gap and every tenth has its number."""
+    line = 0
+    for row in code.split("\n"):
+        number = re.match(r"(\d+)\t", row)
+        if row.startswith("... (gap"):
+            line = 0
+        elif number:
+            line = int(number[1])
+        elif line:
+            line += 1
+        if line:
+            yield line
+
+
 def places(text, changed):
     """The share of the places that the fix changed whose lines are in the answer."""
     shown = collections.defaultdict(set)
     for m in re.finditer(r"(?ms)^\*\*`([^`\n]+)`\*\*[^\n]*\n\n```[^\n]*\n(.*?)(?:^```$|\Z)", text):
-        shown[m[1]].update(int(n) for n in re.findall(r"(?m)^(\d+)\t", m[2]))
+        shown[m[1]].update(numbers(m[2]))
     seen = [2 * len(shown[f] & set(range(a, b + 1))) >= b + 1 - a for f, ranges in changed.items() for a, b in ranges]
     return sum(seen) / max(1, len(seen))
 
