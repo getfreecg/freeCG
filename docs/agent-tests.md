@@ -8,8 +8,8 @@ Does an agent answer the same question with less when it has freeCG? That depend
 | --- | --- | ---: | ---: | ---: | ---: | --- |
 | Claude Code, Opus 5.6 | 1.0 | 7 × 4 | **-21%** | **-28%** | **-68%** | Saves, and costs 40% less |
 | Mistral Vibe, Mistral 5 Flash | 2.2.0 | 4 × 3 | **-49%** | **-48%** | **-29%** | Saves, but needs a [rule](agents.md#how-the-agent-should-use-it) |
-| Codex, GPT-6.2 Sol, on code it does not know | after 2.4.0 | 3 × 4 | **-21%** | -6% | **-22%** | Saves on two of three questions |
-| Codex, GPT-6.2 Sol, on raft and scrapy | after 2.4.0 | 4 × 4 | +3% | +2% | -9% | No gain on projects it knows by heart |
+| Codex, GPT-6.2 Sol, on code it does not know | 2.5.0 | 3 × 4 | **-21%** | -6% | **-22%** | Saves on two of three questions |
+| Codex, GPT-6.2 Sol, on raft and scrapy | 2.5.0 | 4 × 4 | +3% | +2% | -9% | No gain on projects it knows by heart |
 
 Do not compare the rows with each other. The questions, the versions of freeCG and the number of runs differ. For Claude the changes are averaged per project, for the other two they come from the means below.
 
@@ -20,7 +20,7 @@ Codex already knows well-known projects. Its first search in scrapy names functi
 | Code that Codex does not know | Tokens | Tool calls | Seconds |
 | --- | ---: | ---: | ---: |
 | No freeCG | 110,004 | 5.3 | 25.9 |
-| freeCG after 2.4.0 | **86,835** | **4.1** | 24.4 |
+| freeCG 2.5.0 | **86,835** | **4.1** | 24.4 |
 
 - Two changes made the difference. Codex is told how to call the tool without looking it up first, and an answer now has the parts of each file that fit the question best.
 - freeCG 2.4.0 did not save tokens on the same questions: 114,316 against 112,633 without it (9 runs each).

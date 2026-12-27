@@ -299,14 +299,19 @@ share of them whose lines are in the answer. `held-out` has it too, `held-out-3`
 
 An answer used to show the start or the best symbols of each file. Now the files are cut into
 functions, long ones into windows of 24 lines. The parts that fit the question best share the
-room, and each of the first ten files keeps at least one.
+room, and each of the first files keeps at least one: ten files, or four in the short answers
+for Mistral Vibe. With ten there, 0.172 of the places of the held-out half were shown.
 
 | | n | places | recall | first | named | share | size | p50 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | tuning, 2.4.0 with #157 | 151 | 0.285 | 0.747 | 0.464 | 0.851 | 0.219 | 20004 | 63 ms |
-| tuning, new | 151 | 0.410 | 0.726 | 0.464 | 0.844 | 0.266 | 21771 | 67 ms |
+| tuning, new | 151 | 0.410 | 0.714 | 0.464 | 0.844 | 0.271 | 21780 | 60 ms |
 | old held-out, 2.4.0 with #157 | 151 | 0.250 | 0.696 | 0.424 | 0.844 | 0.178 | 19629 | 52 ms |
-| old held-out, new | 151 | 0.323 | 0.663 | 0.424 | 0.834 | 0.239 | 20956 | 53 ms |
+| old held-out, new | 151 | 0.324 | 0.650 | 0.424 | 0.824 | 0.241 | 20967 | 62 ms |
+| tuning, room of Vibe, 2.4.0 with #157 | 151 | 0.265 | 0.599 | 0.464 | 0.626 | 0.300 | 12655 | 42 ms |
+| tuning, room of Vibe, new | 151 | 0.291 | 0.619 | 0.464 | 0.829 | 0.253 | 12314 | 62 ms |
+| old held-out, room of Vibe, 2.4.0 with #157 | 151 | 0.233 | 0.510 | 0.424 | 0.567 | 0.240 | 12655 | 47 ms |
+| old held-out, room of Vibe, new | 151 | 0.249 | 0.527 | 0.424 | 0.804 | 0.221 | 12214 | 60 ms |
 
 The weights were chosen on the tuning half, among about 30 settings, so the gain on the held-out
 half is the one to expect. Worse: fewer files are shown, and answers are 7 to 9% longer. On the

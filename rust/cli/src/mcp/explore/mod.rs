@@ -280,7 +280,8 @@ pub fn run(
     let mut shown: Vec<usize> = Vec::new();
     let (mut partial, mut trimmed) = (0, false);
     let mut missed: Vec<String> = Vec::new();
-    let kept = ranked.order.len().min(passages::KEPT);
+    let room = (budget.total * 9 / 10).saturating_sub(size + ENDING);
+    let kept = ranked.order.len().min(passages::kept(room));
     let mut texts: HashMap<usize, sections::Section> = HashMap::new();
     if let Some(topic) = topic {
         let order = &ranked.order[..ranked.order.len().min(most)];
@@ -295,7 +296,6 @@ pub fn run(
                 score: topic.score(file).max(0.1),
             });
         }
-        let room = (budget.total * 9 / 10).saturating_sub(size + ENDING);
         let chosen = passages::divide(topic, &of, room, rank::about_tests(&query));
         for ((i, file), chosen) in order.iter().zip(&of).zip(&chosen) {
             if let Some(section) = files.passages(&file.symbols, chosen) {

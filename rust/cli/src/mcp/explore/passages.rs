@@ -28,7 +28,9 @@ const FILE: usize = 150;
 /// No part is added when there is less room.
 const LEAST: usize = 100;
 /// The first files have at least one part, of this size.
-pub const KEPT: usize = 10;
+const KEPT: usize = 10;
+/// Room of the answer for each of them.
+const SHARE: usize = 1900;
 pub const SMALL: usize = 900;
 /// A part counts less for each file before its own.
 const LATER: f64 = 0.3;
@@ -172,6 +174,11 @@ fn scored<'s>(topic: &Topic, file: &'s File, excerpt: &Excerpt, tests: bool) -> 
     parts
 }
 
+/// How many files have a part for sure.
+pub fn kept(room: usize) -> usize {
+    (room / SHARE).clamp(1, KEPT)
+}
+
 /// Give `room` to the best parts of all files, which come best first. The first files keep a
 /// small part each.
 pub fn divide<'s>(topic: &Topic, files: &'s [File], room: usize, tests: bool) -> Vec<Chosen<'s>> {
@@ -186,7 +193,7 @@ pub fn divide<'s>(topic: &Topic, files: &'s [File], room: usize, tests: bool) ->
             used: 0,
         };
         let mut own = scored(topic, file, &chosen.excerpt, tests);
-        if i < KEPT {
+        if i < kept(room) {
             // Without a word of the question the file is there for another reason.
             left -= match own.first() {
                 Some(best) => chosen.add(best, SMALL.min(left)),
@@ -226,6 +233,11 @@ mod tests {
                 ..Detail::default()
             },
         }
+    }
+
+    #[test]
+    fn a_short_answer_has_fewer_files() {
+        assert_eq!([500, 9_000, 19_500, 90_000].map(kept), [1, 4, 10, 10]);
     }
 
     #[test]
