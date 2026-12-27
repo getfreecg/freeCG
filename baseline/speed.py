@@ -19,6 +19,8 @@ Every tool answers the same names through its own MCP server. The answers
 differ between tools, so accuracy is measured separately: baseline/accuracy.
 `edit` is the time from a saved file until an answer has its new function. A
 tool can answer before it has seen the edit: `stale` counts such answers.
+
+FILE is written after every run. If it is there already, only what is missing runs.
 """
 import argparse, json, os, platform, random, re, shutil, statistics, subprocess, threading, time
 
@@ -198,9 +200,18 @@ def symbols(repo):
     return chosen, os.path.join(repo, found[chosen[0]][0])
 
 
-out = dict(platform=platform.platform(), processors=os.cpu_count(), rounds=args.rounds, repos={})
+def save():
+    if args.out:
+        with open(args.out + ".new", "w", encoding="utf-8", newline="\n") as file:
+            json.dump(out, file, indent=1)
+        os.replace(args.out + ".new", args.out)
+
+
+out = dict(platform=platform.platform(), processors=os.cpu_count(), repos={})
+if args.out and os.path.exists(args.out):
+    out = json.load(open(args.out, encoding="utf-8"))
 for source in args.repos:
-    label, rows = os.path.basename(source), []
+    label = os.path.basename(source)
     copies = {}
     for name in tools:
         copies[name] = os.path.join(args.work, name, label)
@@ -209,10 +220,19 @@ for source in args.repos:
     chosen, target = symbols(next(iter(copies.values())))
     relative = os.path.relpath(target, next(iter(copies.values())))
     order = list(tools)
+    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=source, text=True).strip()
+    repo = out["repos"].setdefault(label, dict(commit=commit, symbols=chosen, rows=[]))
+    if (repo["commit"], repo["symbols"]) != (commit, chosen):
+        raise SystemExit("%s has another commit of %s" % (args.out, label))
+    rows, done = repo["rows"], {(r["round"], r["tool"]) for r in repo["rows"]}
     for number in range(args.rounds):
         for name in order[number % len(order):] + order[:number % len(order)]:
-            row = one(name, tools[name], copies[name], os.path.join(args.work, "home-" + name), chosen, os.path.join(copies[name], relative))
+            if (number, name) in done:
+                continue
+            row = dict(round=number)
+            row |= one(name, tools[name], copies[name], os.path.join(args.work, "home-" + name), chosen, os.path.join(copies[name], relative))
             rows.append(row)
+            save()
             print(label, number, name, row["index_s"], "s", flush=True)
     summary = {}
     for name in tools:
@@ -224,6 +244,5 @@ for source in args.repos:
             values = sorted(v for r in mine for v in r["ms"][kind])
             summary[name][kind] = [statistics.median(values), values[min(len(values) - 1, int(len(values) * 0.95))]]
         print(label, name, json.dumps(summary[name]))
-    out["repos"][label] = dict(commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=source, text=True).strip(), symbols=chosen, summary=summary, rows=rows)
-if args.out:
-    json.dump(out, open(args.out, "w", encoding="utf-8", newline="\n"), indent=1)
+    repo["summary"] = summary
+    save()
