@@ -240,6 +240,37 @@ fn sound(backup: &Path) -> Result<bool> {
         .all(|ok| *ok))
 }
 
+/// Check a baseline that somebody else made of this commit, and list its files.
+pub(super) fn delivered(database: &Path, commit: &str) -> Result<Inventory> {
+    let alone = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let db = Connection::open_with_flags(database, alone).map_err(storage)?;
+    let value = |key: &str| -> Result<String> {
+        let sql = "SELECT value FROM project_metadata WHERE key=?";
+        db.query_row(sql, [key], |r| r.get(0)).map_err(storage)
+    };
+    let layout: i64 = db
+        .query_row("SELECT max(version) FROM schema_versions", [], |r| r.get(0))
+        .map_err(storage)?;
+    if layout != freecg_contracts::LAYOUT
+        || value("freecg_scope")? != freecg_contracts::RECOVERY_SCOPE
+        || value("freecg_commit")? != commit
+    {
+        return Err(Error::WrongView);
+    }
+    let files = db
+        .prepare("SELECT path,content_hash FROM files")
+        .and_then(|mut stmt| {
+            stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect::<rusqlite::Result<Inventory>>()
+        })
+        .map_err(storage)?;
+    drop(db);
+    match sound(database)? {
+        true => Ok(files),
+        false => Err(Error::Corrupt),
+    }
+}
+
 /// The last argument is the digest of the database.
 type Publish = fn(&Path, &GitIdentity, &Inventory, &Path, &str) -> Result<Pin>;
 

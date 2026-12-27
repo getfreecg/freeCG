@@ -182,6 +182,16 @@ pub struct Generation {
     pub published: i64,
 }
 
+/// The file of a published index, as `publish` got it.
+pub struct Whole {
+    pub generation: u64,
+    pub path: PathBuf,
+    pub commit: String,
+    pub scope: String,
+    pub size: u64,
+    pub sha256: String,
+}
+
 #[derive(Clone)]
 pub struct FileStore {
     root: Arc<PathBuf>,
@@ -316,6 +326,118 @@ impl FileStore {
         let extra = open.len().saturating_sub(KEPT);
         open.drain(..extra);
         Ok(reader)
+    }
+
+    /// The published index of this commit, or else the visible one. One that was rolled
+    /// back is never given.
+    pub fn whole(&self, repository: &str, commit: &str) -> Result<Option<Whole>> {
+        let sql = "SELECT g.generation,g.git_commit,g.scope,g.size,g.sha256
+            FROM generations g JOIN publications p USING(repository)
+            WHERE repository=?1 AND g.state='published' AND g.generation<=p.visible
+                AND (g.git_commit=?2 OR g.generation=p.visible)
+            ORDER BY g.git_commit=?2 DESC, g.generation DESC LIMIT 1";
+        self.read(|db| {
+            let mut query = db.prepare_cached(sql)?;
+            let found = query.query_row([repository, commit], |r| {
+                Ok(Whole {
+                    generation: r.get(0)?,
+                    path: self.file(repository, r.get(0)?),
+                    commit: r.get(1)?,
+                    scope: r.get(2)?,
+                    size: r.get(3)?,
+                    sha256: r.get(4)?,
+                })
+            });
+            found.optional()
+        })
+    }
+
+    /// The parsed files of a published index, which `accompany` stored.
+    pub fn parsed(&self, repository: &str, commit: &str) -> Result<Option<Whole>> {
+        let Some(of) = self.whole(repository, commit)? else {
+            return Ok(None);
+        };
+        let sql = "SELECT size,sha256 FROM companions WHERE repository=? AND generation=?";
+        let at = number(of.generation)?;
+        let found = self.read(|db| {
+            let there = "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='companions')";
+            if !db.query_row(there, [], |r| r.get(0))? {
+                return Ok(None);
+            }
+            db.query_row(sql, params![repository, at], |r| Ok((r.get(0)?, r.get(1)?)))
+                .optional()
+        })?;
+        Ok(found.map(|(size, sha256)| Whole {
+            path: of.path.with_extension("parsed"),
+            size,
+            sha256,
+            ..of
+        }))
+    }
+
+    /// Store the parsed files of a published generation, so that clients can show edits
+    /// without parsing the whole project.
+    pub fn accompany(&self, view: &View, file: &Path) -> Result<()> {
+        let to = self
+            .file(&view.repository, view.generation)
+            .with_extension("parsed");
+        let part = Part(to.with_extension(format!("parsed.{}.part", std::process::id())));
+        let (size, sha256) = copy(file, &part.0).map_err(storage)?;
+        let mut db = Self::change(&self.root)?;
+        let tx = db
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(storage)?;
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS companions(
+                repository TEXT NOT NULL,
+                generation INTEGER NOT NULL,
+                size INTEGER NOT NULL,
+                sha256 TEXT NOT NULL,
+                PRIMARY KEY(repository, generation)
+            ) WITHOUT ROWID",
+        )
+        .map_err(storage)?;
+        let added = tx
+            .execute(
+                "INSERT OR IGNORE INTO companions SELECT repository,generation,?3,?4
+                 FROM generations WHERE repository=?1 AND generation=?2 AND state='published'",
+                params![
+                    view.repository,
+                    number(view.generation)?,
+                    number(size)?,
+                    sha256
+                ],
+            )
+            .map_err(storage)?;
+        if added == 0 {
+            return Ok(());
+        }
+        fs::rename(&part.0, &to).map_err(storage)?;
+        sync_folder(to.parent().ok_or(Error::Corrupt)?).map_err(storage)?;
+        tx.commit().map_err(storage)
+    }
+
+    /// Those that belong to generations that are not deleted, with their digest.
+    fn companions(&self) -> Result<Vec<(String, u64, PathBuf, String)>> {
+        let mut found = Vec::new();
+        for of in self.status()?.into_iter().filter(|g| g.state != "deleted") {
+            let sql = "SELECT sha256 FROM companions WHERE repository=? AND generation=?";
+            let sha256: Option<String> = self.read(|db| {
+                let there = "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='companions')";
+                if !db.query_row(there, [], |r| r.get(0))? {
+                    return Ok(None);
+                }
+                db.query_row(sql, params![of.repository, of.generation as i64], |r| {
+                    r.get(0)
+                })
+                .optional()
+            })?;
+            if let Some(sha256) = sha256 {
+                let path = self.index(&of).with_extension("parsed");
+                found.push((of.repository, of.generation, path, sha256));
+            }
+        }
+        Ok(found)
     }
 
     /// Publish a finished index of this commit. `expected` is the visible
@@ -538,7 +660,9 @@ impl FileStore {
             .query_map([repository], |r| r.get::<_, u64>(0))
             .map_err(storage)?;
         for generation in rows {
-            let _ = fs::remove_file(self.file(repository, generation.map_err(storage)?));
+            let file = self.file(repository, generation.map_err(storage)?);
+            let _ = fs::remove_file(file.with_extension("parsed"));
+            let _ = fs::remove_file(file);
         }
         Ok(())
     }
@@ -563,6 +687,13 @@ impl FileStore {
                 damaged.push((of.repository.clone(), of.generation));
             }
         }
+        for (repository, generation, path, sha256) in self.companions()? {
+            let sound = hash(&path).is_ok_and(|found| found == sha256);
+            let of = (repository, generation);
+            if !sound && !damaged.contains(&of) {
+                damaged.push(of);
+            }
+        }
         Ok(damaged)
     }
 
@@ -578,6 +709,10 @@ impl FileStore {
             let from = self.index(of);
             let place = to.join(from.strip_prefix(&*self.root).map_err(storage)?);
             fs::create_dir_all(place.parent().ok_or(Error::Corrupt)?).map_err(storage)?;
+            copy(&from, &place).map_err(storage)?;
+        }
+        for (.., from, _) in self.companions()? {
+            let place = to.join(from.strip_prefix(&*self.root).map_err(storage)?);
             copy(&from, &place).map_err(storage)?;
         }
         // Last, so that an interrupted backup is not taken for a store.

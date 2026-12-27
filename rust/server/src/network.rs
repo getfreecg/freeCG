@@ -14,6 +14,7 @@ use freecg_tls::{
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
+use std::fs::File;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::PathBuf;
@@ -39,11 +40,11 @@ fn principal(token: &str) -> Result<String> {
     Ok(identities.remove(&digest).ok_or("denied")?)
 }
 
-fn process(input: &[u8], store: &mut Option<TeamStore>) -> Result<String> {
+fn process(input: &[u8], store: &mut Option<TeamStore>, file: &mut Option<File>) -> Result<String> {
     let frame: Frame = serde_json::from_slice(input)?;
     let id = principal(&frame.token).map_err(|e| format!("unknown token: {}", reason(&*e)))?;
     let encoded = serde_json::to_vec(&frame.request)?;
-    let result = serve(&encoded, store, id.clone())
+    let result = serve(&encoded, store, id.clone(), file)
         .map_err(|e| format!("{:?} for {id:?}: {}", operation(&frame), reason(&*e)))?;
     if principal(&frame.token)? != id {
         return Err("denied".into());
@@ -84,6 +85,20 @@ fn reply(client: &mut Client, line: &str) -> io::Result<()> {
     stream.limit(REPLY);
     stream.write_all(line.as_bytes())?;
     stream.flush()
+}
+
+/// Send a file, compressed. Each part of it has to be taken in time.
+fn deliver(stream: &mut Stream<ServerConnection>, mut file: File) -> io::Result<()> {
+    let mut out = zstd::Encoder::new(stream, zstd::DEFAULT_COMPRESSION_LEVEL)?;
+    let mut part = vec![0; 1 << 20];
+    loop {
+        let count = file.read(&mut part)?;
+        out.get_mut().limit(REPLY);
+        if count == 0 {
+            return out.finish()?.flush();
+        }
+        out.write_all(&part[..count])?;
+    }
 }
 
 /// The next line, or none if the client is gone, too slow or sends too much.
@@ -135,7 +150,8 @@ fn connection(mut client: Client, first: Vec<u8>, store: TeamStore) {
     let mut store = Some(store);
     let mut line = first;
     for left in (0..REQUESTS).rev() {
-        let answer = match process(&line, &mut store) {
+        let mut file = None;
+        let answer = match process(&line, &mut store, &mut file) {
             Ok(answer) => answer + "\n",
             Err(e) => {
                 eprintln!("rejected {}", reason(&*e));
@@ -144,6 +160,11 @@ fn connection(mut client: Client, first: Vec<u8>, store: TeamStore) {
             }
         };
         if reply(&mut client, &answer).is_err() || left == 0 {
+            return;
+        }
+        if let Some(file) = file {
+            // Nothing can follow it, so its end is the end of the connection.
+            let _ = deliver(client.get_mut(), file);
             return;
         }
         client.get_mut().limit(ARRIVAL);
@@ -360,7 +381,7 @@ mod tests {
             format!(r#"{{"token":"{secret}","{secret}":1}}"#),
             format!(r#"{{"token":"{secret}","request":{{"op":"list"}}}}"#),
         ] {
-            let error = process(input.as_bytes(), &mut None).unwrap_err();
+            let error = process(input.as_bytes(), &mut None, &mut None).unwrap_err();
             assert!(!reason(&*error).contains(&secret));
         }
     }

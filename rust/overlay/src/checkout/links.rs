@@ -123,6 +123,11 @@ fn load(path: &Path, base: Of<'_>) -> Option<(Inventory, Edited, Vec<u8>)> {
     Some((files, texts, all.split_off(links.start)))
 }
 
+/// The links of a baseline that were saved beside it, for `save`.
+pub(super) fn of(pin: &Pin) -> Option<Vec<u8>> {
+    Some(load(&beside(pin)?, (&pin.key, &pin.files))?.2)
+}
+
 /// Links of a view that is near, and its content of the files that differ.
 pub(super) struct Recalled {
     links: Vec<u8>,

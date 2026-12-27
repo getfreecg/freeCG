@@ -17,7 +17,7 @@ pub mod folder;
 mod symbols;
 mod tools;
 
-use crate::{projects::Projects, uri::file_uri, workspace::Traversal};
+use crate::{projects::Projects, supply::Team, uri::file_uri, workspace::Traversal};
 use freecg_contracts::log::note;
 use serde_json::{json, Value};
 use std::{
@@ -59,7 +59,12 @@ fn fail(id: &Value, code: i32, message: &str) -> bool {
 }
 
 /// Serve until the client closes standard input.
-pub fn serve(cache: PathBuf, repo: Option<PathBuf>, traversal: Traversal) -> Result<(), String> {
+pub fn serve(
+    cache: PathBuf,
+    repo: Option<PathBuf>,
+    traversal: Traversal,
+    team: Option<Team>,
+) -> Result<(), String> {
     let running = Running::default();
     let (requests, queue) = channel();
     let (roots, answers) = channel();
@@ -68,7 +73,11 @@ pub fn serve(cache: PathBuf, repo: Option<PathBuf>, traversal: Traversal) -> Res
         // Extraction runs on its own large stacks. Resolution runs here.
         thread::Builder::new()
             .stack_size(crate::projects::STACK)
-            .spawn(move || Server::new(cache, repo, traversal, running, answers).run(queue))
+            .spawn(move || {
+                let mut server = Server::new(cache, repo, traversal, running, answers);
+                server.projects.team = team.map(Arc::new);
+                server.run(queue)
+            })
             .map_err(|e| e.to_string())?
     };
     let mut input = io::stdin().lock();

@@ -238,7 +238,7 @@ The questions and the ranking have the same author, so small differences mean li
 
 **Answers are never out of date.** freeCG looks for changes before every answer, so an edit is in the next one, committed or not. You never run a sync command. A team server checks with every request that you ask about the current publication, also when it gives an answer again that it has kept.
 
-**A team can share one index.** The optional [team server](docs/team-server.md) is one program and one folder. It serves the `freecg` commands and the dashboard, not yet the tools of an agent. PostgreSQL is an option for a long history, or to move the work to a database that you run anyway. Answers per second on one PC in use, for this repository:
+**A team can share one index.** The optional [team server](docs/team-server.md) is one program and one folder. Agents on other machines can take their first index [from it](docs/team-server.md#agents). PostgreSQL is an option for a long history, or to move the work to a database that you run anyway. Answers per second on one PC in use, for this repository:
 
 | Clients at once | Files (default) | PostgreSQL (option) |
 | --- | ---: | ---: |

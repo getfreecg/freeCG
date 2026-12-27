@@ -5,14 +5,14 @@
 // https://opensource.org/licenses/MIT.
 
 //! One local checkout, kept current between queries.
-use crate::cache;
 #[cfg(windows)]
 use crate::watch::Watch;
+use crate::{cache, supply::Team};
 use freecg_contracts::{log::note, phase, Error};
 use freecg_extraction::notebook;
 use freecg_overlay::{
     catalog::{Catalog, History, Symbol},
-    checkout::{committed, config, Checkout, Extractor, RunTimeName, Snapshot},
+    checkout::{committed, config, Checkout, Extractor, RunTimeName, Snapshot, Supply},
 };
 use freecg_worktrees::{
     discover, history,
@@ -56,6 +56,9 @@ impl std::str::FromStr for Traversal {
 
 pub struct Workspace {
     cache: PathBuf,
+    team: Option<Arc<Team>>,
+    /// Whether the index came from the team server, or why not. None if one was here.
+    pub origin: Option<String>,
     traversal: Traversal,
     checkout: Checkout,
     pub root: PathBuf,
@@ -220,6 +223,17 @@ impl Workspace {
         traversal: Traversal,
         cancel: &AtomicBool,
     ) -> Result<Self, String> {
+        Self::open_from(cache, repo, traversal, None, cancel)
+    }
+
+    /// As `open`, but ask a team server before making a new index.
+    pub fn open_from(
+        cache: &Path,
+        repo: &Path,
+        traversal: Traversal,
+        team: Option<Arc<Team>>,
+        cancel: &AtomicBool,
+    ) -> Result<Self, String> {
         let extractor = Extractor::Recovering;
         let fail = |e| explain(cache, "Git checkout", e);
         let root = discover(repo, &Value::Null).map_err(fail)?.checkout_root;
@@ -246,14 +260,13 @@ impl Workspace {
         let mut again = true;
         let (checkout, base_parsed, catalog) = loop {
             let (checkout, base_parsed) = staged(cache, |backup| {
-                Checkout::attach(
-                    &root,
-                    &git.checkout_root,
-                    backup,
+                Checkout::attach_from(
+                    (&root, &git.checkout_root, backup),
                     &config,
                     cancel,
                     Extractor::Recovering,
                     project.clone(),
+                    team.as_deref().map(|team| team as &dyn Supply),
                 )
             })?;
             let checkout = match traversal {
@@ -275,6 +288,8 @@ impl Workspace {
         cache::summarize(cache, &git, &git.head, &catalog, run_time);
         Ok(Self {
             cache: cache.into(),
+            origin: team.as_ref().and_then(|team| team.said()),
+            team,
             traversal,
             checkout,
             head: git.head,
@@ -304,8 +319,7 @@ impl Workspace {
     pub fn refresh(&mut self, force: bool, cancel: &AtomicBool) -> Result<(), String> {
         if Project::load(&self.root) != self.project {
             note("settings changed", &[]);
-            *self = Self::open(&self.cache, &self.root, self.traversal, cancel)?;
-            return Ok(());
+            return self.reopen(cancel);
         }
         #[cfg(windows)]
         if let Some(watch) = &mut self.watch {
@@ -380,8 +394,14 @@ impl Workspace {
                 self.catalog = catalog;
                 self.summarize(cancel);
             }
-            None => *self = Self::open(&self.cache, &self.root, self.traversal, cancel)?,
+            None => self.reopen(cancel)?,
         }
+        Ok(())
+    }
+
+    fn reopen(&mut self, cancel: &AtomicBool) -> Result<(), String> {
+        let team = self.team.clone();
+        *self = Self::open_from(&self.cache, &self.root, self.traversal, team, cancel)?;
         Ok(())
     }
 

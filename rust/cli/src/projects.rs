@@ -6,6 +6,7 @@
 
 //! Projects that a server keeps open. Another thread opens one or brings it up to date,
 //! so that a request can stop to wait and the next one finds more done.
+use crate::supply::Team;
 use crate::workspace::{Traversal, Workspace};
 use freecg_contracts::log::note;
 use freecg_overlay::checkout::early;
@@ -77,6 +78,8 @@ pub struct Projects {
     /// Goes on while a project that is open already answers.
     other: Option<Opening>,
     cache: PathBuf,
+    /// Where to ask for finished indexes.
+    pub team: Option<Arc<Team>>,
     traversal: Traversal,
     /// Most recently used last.
     open: Vec<(PathBuf, Workspace)>,
@@ -90,6 +93,7 @@ impl Projects {
             opening: None,
             other: None,
             cache,
+            team: None,
             traversal,
             open: Vec::new(),
         }
@@ -221,9 +225,10 @@ impl Projects {
         // A failed refresh drops the entry, so the next call starts clean.
         let known = known.map(|i| self.open.remove(i).1);
         let (cache, path, traversal) = (self.cache.clone(), root.clone(), self.traversal);
+        let team = self.team.clone();
         Opening::start(root, asked, move |stop| match known {
             Some(mut workspace) => workspace.refresh(force, stop).map(|()| workspace),
-            None => Workspace::open(&cache, &path, traversal, stop),
+            None => Workspace::open_from(&cache, &path, traversal, team, stop),
         })
     }
 }

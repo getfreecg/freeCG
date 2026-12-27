@@ -2,7 +2,7 @@
 
 A team server shares the graphs of committed code. Private edits never leave a developer's machine. You do not need it to use freeCG alone.
 
-**Coding agents cannot use it yet.** `freecg mcp` reads only the index on its own machine. The server answers the `freecg` commands and the dashboard. Several agents on one machine need no server: worktrees of one clone share the index of a commit, if all use the same cache directory.
+Several agents on one machine need no server: worktrees of one clone share the index of a commit, if all use the same cache directory. For agents on other machines or in new containers, see [Agents](#agents).
 
 The graphs are files in one directory, so nothing else has to run. [PostgreSQL](#postgresql) is an option for heavier use. freeCG 1.1 and older need it.
 
@@ -23,7 +23,7 @@ The steps were run on Linux and Windows on one machine, not between two. [Script
 
 ## Deploy
 
-Create an empty directory for the store that only the account of the server and the publisher can read. It holds the graph and, for each word, how often it is in which file. Clients never receive these counts. YAML, JSON and properties files are not counted. Set these for the server and start it. Only its account may read them.
+Create an empty directory for the store that only the account of the server and the publisher can read. It holds the graph and, for each word, how often it is in which file. Only clients that may read source can receive these counts, [with a whole index](#agents). YAML, JSON and properties files are not counted. Set these for the server and start it. Only its account may read them.
 
 | Variable | Value |
 | --- | --- |
@@ -89,6 +89,32 @@ freecg dashboard --server 7000
 ```
 
 More client commands are in the [command line guide](../rust/cli/README.md#server-and-offline-use).
+
+## Agents
+
+A new machine or container can take the first index from the server instead of making its own. Name the server and the repository in the settings of the agent, and put the token in the environment:
+
+```sh
+FREECG_TOKEN=... freecg mcp --server graphs.example.com:7000 --repository shop
+```
+
+Time until the first full answer in a clone that has no index yet, server and client on one Windows PC in use, 2 runs each:
+
+| Project | Own index | From the server |
+|---|---:|---:|
+| TypeORM, 3,680 files | 2.2 to 2.5 s | 1.0 s |
+| VS Code, 18,018 files | 41 s | 7.5 s |
+| VS Code with an uncommitted edit | 42 to 43 s | 10 to 14 s |
+
+- It needs a clone of the repository. freeCG asks for the index of the current commit, or else for the published one if at most 5% of the files (or 20 files) differ. The rest is indexed on this machine.
+- **Uncommitted edits and other commits are never sent.** The server learns the name of the repository and the current commit.
+- The parsed files come with it, so the first edit is as fast as with an index of its own. For a repository like VS Code, with 18,000 files, that is about 425 MB on the network, or 34 seconds at 100 Mbit/s. On a slow connection your own index can be faster.
+- The index is checked before use. If there is none that fits, or the server does not answer, freeCG makes its own, as without a server. `freecg_status` says which of the two happened and why.
+- It is asked only if this machine has no index that is near enough, not for each question.
+- `freecg index` takes the same options, for example to prepare a container.
+- Server and client need the same version of the graph, so upgrade them together and publish again. Settings of your own in `.git/info/freecg.json` that change what is indexed, or output of the Lean compiler, also lead to an index of its own.
+- The store has to be files. A server with PostgreSQL cannot give whole indexes.
+- The token needs the right to read source, `{"repository": "shop", "source": true}`. The index has no whole source files, but it has their signatures and comments on symbols, the words of each file and how often they occur.
 
 ## Publish
 

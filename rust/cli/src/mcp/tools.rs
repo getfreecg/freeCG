@@ -726,9 +726,11 @@ impl Context<'_> {
             format!("**Total nodes:** {}", totals.nodes),
             format!("**Total edges:** {}", totals.edges),
             format!("**Files changed since commit:** {}", snapshot.changed.len()),
-            String::new(),
-            "**Nodes by Kind:**".into(),
         ];
+        if let Some(origin) = &self.work.origin {
+            lines.push(format!("**Team server:** {origin}"));
+        }
+        lines.extend([String::new(), "**Nodes by Kind:**".into()]);
         lines.extend(totals.kinds.iter().map(|(k, n)| format!("- {k}: {n}")));
         lines.extend([String::new(), "**Languages:**".into()]);
         lines.extend(languages.iter().map(|(l, n)| format!("- {l}: {n}")));
