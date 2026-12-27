@@ -73,6 +73,7 @@ Call `freecg_explore` before you read or search files, for questions and before 
 - A question, a bug or an unfamiliar area: pass the question itself, or the symbol and file names that matter.
 - How X reaches Y: name both ends in one query, for example `loginUser createSession`. Do not piece the path together by hand.
 - Before editing a file or symbol: include its name. An overloaded name returns every matching body.
+- One call is often enough. Answer as soon as you can, without checking details that the question does not need.
 - More detail: a gap lists what it leaves out as `name:line`. Call it again with those names, all at once, instead of Read. Source it returned counts as read, so do not open or search it again.
 
 ## Other tools

@@ -50,7 +50,7 @@ const ENDING: usize = 1500;
 /// A question with so many parts asks for several things. With two it is mostly one.
 const SEVERAL: usize = 3;
 /// Files that an answer to a question names without their source.
-const NEXT: usize = 8;
+const NEXT: usize = 20;
 /// Such a file needs this share of the best score.
 const NEXT_MIN: f64 = 0.15;
 const NOT_SHOWN: &str = "**Not shown above — explore these names for their source**";
@@ -343,7 +343,7 @@ pub fn run(
         let tests = rank::about_tests(&query);
         let chosen = passages::divide(topic, &parts, &of, room, tests, lead);
         for ((i, file), chosen) in order.iter().zip(&of).zip(&chosen) {
-            if let Some(section) = files.passages(&file.symbols, chosen) {
+            if let Some(section) = files.passages(&file.symbols, chosen, topic) {
                 texts.insert(*i, section);
             }
         }

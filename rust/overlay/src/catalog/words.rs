@@ -43,6 +43,10 @@ const HISTORY: f64 = 0.35;
 /// repository and elsewhere.
 const NEAR_FOLDER: f64 = 0.7;
 const FAR_FOLDER: f64 = 0.35;
+/// Share of the best score for a file whose place the question says in two words, and how many
+/// files that can be.
+const SAID: f64 = 0.85;
+const PLACES: usize = 3;
 
 /// Words of a question that say nothing about its subject.
 const FILLER: &str =
@@ -482,6 +486,23 @@ fn folders<'a>(query: &str, paths: impl Iterator<Item = &'a str> + Clone) -> Vec
     found
 }
 
+/// Whether two neighbouring words of a question are the folder and the name of a file:
+/// `task harness` is `task/harness.rs`. A file such as `mod.rs` has the name of its folder.
+fn says_place(words: &[String], path: &str) -> bool {
+    let plain = |text: &str| text.to_lowercase().replace('-', "_");
+    let mut parts = path.rsplit('/');
+    let stem = parts.next().and_then(|name| name.split('.').next());
+    let stem = match stem {
+        Some("mod" | "index" | "__init__" | "lib" | "main") => parts.next(),
+        stem => stem,
+    };
+    let (Some(stem), Some(folder)) = (stem, parts.next()) else {
+        return false;
+    };
+    let (stem, folder) = (plain(stem), plain(folder));
+    words.windows(2).any(|w| w[0] == folder && w[1] == stem)
+}
+
 /// Share of its score that a file keeps next to the named folders.
 fn nearness(path: &str, folders: &[String]) -> f64 {
     let top = |p: &str| p.split_once('/').map(|(top, _)| top.to_owned());
@@ -681,6 +702,16 @@ impl Catalog {
         let tests = rank::words_about_tests(query);
         let aside = self.asks_for_aside(query);
         let folders = folders(query, self.files.iter().map(|f| f.path.as_str()));
+        let said: Vec<String> = query
+            .to_lowercase()
+            .replace('-', "_")
+            .split(|c: char| !c.is_alphanumeric() && c != '_')
+            .filter(|w| !w.is_empty())
+            .map(str::to_owned)
+            .collect();
+        let said: Vec<&str> = (self.files.iter().map(|f| f.path.as_str()))
+            .filter(|path| says_place(&said, path) && (tests || !rank::is_test_file(path)))
+            .collect();
         let place = |path: &str| {
             let mut share = nearness(path, &folders);
             if !tests && rank::is_test_file(path) {
@@ -717,6 +748,13 @@ impl Catalog {
                 }
             }
         }
+        // More of them are a pattern of the project and not one place.
+        if best > 0.0 && said.len() <= PLACES {
+            for path in said {
+                let score = scores.entry(path).or_default();
+                *score = score.max(best * SAID);
+            }
+        }
         let mut files: Vec<(String, f64)> = (scores.into_iter())
             .map(|(path, score)| (path.to_owned(), score))
             .collect();
@@ -733,6 +771,21 @@ impl Catalog {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn two_words_can_say_where_a_file_is() {
+        let words = |text: &str| -> Vec<String> { text.split(' ').map(str::to_owned).collect() };
+        let query = words("the task harness and scheduler current_thread");
+        for (path, said) in [
+            ("src/task/harness.rs", true),
+            ("src/scheduler/current-thread/mod.rs", true),
+            ("src/harness/task.rs", false),
+            ("src/task/mod.rs", false),
+            ("harness.rs", false),
+        ] {
+            assert_eq!(says_place(&query, path), said, "{path}");
+        }
+    }
 
     #[test]
     fn one_stem_per_word_family() {
