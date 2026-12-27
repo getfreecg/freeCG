@@ -1,0 +1,41 @@
+{
+ "ui-escape": {
+  "source": "vercel-labs/ui",
+  "commit": "4f2cdaf3f49269d88ef98f05ed3e6a10c6364e0a",
+  "question": "Two popups are open, one inside the other, and the user presses Escape. How does the library decide which one closes, and how can an element of my own take part in that?",
+  "parts": [
+   "pushLayer",
+   "bindLayer",
+   "escapeTop",
+   "escapeTarget",
+   "onEscape",
+   "bindEscapeOwner"
+  ]
+ },
+ "deepinfer-schema": {
+  "source": "deepseek-ai/DeepInfer",
+  "commit": "cdd32f0ce5827ccdb817745d961d27c5353ec61e",
+  "question": "How does a JSON schema that comes with a request keep the model from generating tokens that do not fit it?",
+  "parts": [
+   "SOMatcherBuilder",
+   "XGrammarCompiler",
+   "XGrammarMatcher",
+   "SoMaskBuffer",
+   "fill_vocab_mask",
+   "apply_token_bitmask"
+  ]
+ },
+ "kiri-ports": {
+  "source": "libracoder/kiri",
+  "commit": "8da6fdea52c2b9c39d8a4dc4ab891f2fb75058fe",
+  "question": "How does a connection to a port that was published with `docker run -p` reach the process in the container?",
+  "parts": [
+   "publish_started_ports",
+   "resolve_forwarding_target",
+   "start_with_holder",
+   "Forwards",
+   "accept_loop",
+   "open_relay"
+  ]
+ }
+}
