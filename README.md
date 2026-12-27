@@ -225,7 +225,7 @@ freeCG 1.1 is faster again. VS Code on the same PC, medians of three rounds:
 | Later answers after an edit | 2.6 s | **2.4 s** |
 | Peak memory while editing | **3.1 GB** | 3.6 GB |
 
-It also indexes a repository with over 100,000 files, on which 1.0 ran out of memory, in about 4 minutes. [Measurements](PROGRESS.md).
+It also indexes a repository with over 100,000 files, on which 1.0 ran out of memory, in about 4 minutes. [Measurements](docs/history.md#the-first-index-and-memory).
 
 **It finds the code a question is about.** We asked 51 questions in plain English and by name about five projects that played no part in tuning, and checked which files the answer showed:
 
@@ -303,7 +303,7 @@ The environment variable `FREECG_CACHE` or the option `--cache DIR` chooses anot
 - **Other languages.** CUDA and Metal are read as C++, so code that only they allow can be missed. HCL files of Terragrunt, Packer and Nomad are read like Terraform, but no compiler has checked their links. For VB.NET, constants are linked in their own file only, as in C#, and most links to fields are left out. In Java, Kotlin and Scala, a call whose type comes from a library outside the repository gets a link only if a build has [downloaded the jar](rust/extraction/README.md#library-jars) on this machine.
 - **Very large repositories.** Memory grows with the source: Mathlib needs 2.2 GB and VS Code 2.0 GB. From 1.1 on, a repository with over 100,000 files and several gigabytes of source needs about 14 GB, where 1.0 ran out of memory at 42 GB. An edit of a Lean file there takes 1 to 2 seconds. In projects of 4,096 files or more, freeCG links only the edited files and those that mention what changed. It links everything again after a new or removed file, a change to a very widely used name, or a changed declaration in Ruby, Lua or Objective-C. The first index can take minutes. Leave out large folders of data or generated code with [`exclude`](rust/cli/README.md#project-settings) before you start it. VS Code (21,743 files) takes 27 s and 2.0 GB of memory to index, and 1 GB of disk. An answer after an edit takes 2.4 s and up to 3.6 GB there, and 4 s for the first edit after a start. In a repository of 3,600 files it takes 0.3 s.
 
-[The progress tracker](PROGRESS.md) has the current state, including results that went against us.
+[The progress tracker](PROGRESS.md) has the current state, and [the record](docs/history.md) what was built and measured, including results that went against us.
 
 ## Contributing
 
