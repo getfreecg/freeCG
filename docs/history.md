@@ -400,6 +400,7 @@ Measured with freeCG 1.0 (commit 61da6d7) on 22 December 2026 on an idle Windows
 - **2.3.0** followed on the same day. Large projects are updated faster after an edit that changes or removes code or comments. [What changed](https://github.com/getfreecg/freeCG/releases/tag/v2.3.0). The same drills pass with its published archives on Windows and Linux, upgraded from 2.2.0. On macOS and ARM Linux nothing was tried by hand.
 - **2.4.0** followed on the same day. It reads CUDA and Metal, shows matching code outside of functions, and updates large PHP projects faster. [What changed](https://github.com/getfreecg/freeCG/releases/tag/v2.4.0). The same drills pass with its published archives on Windows and Linux, upgraded from 2.3.0. On macOS and ARM Linux nothing was tried by hand.
 - **2.5.0** followed on 2026-12-27. Answers show more of the lines that matter, and agents can take their first index from the team server. [What changed](https://github.com/getfreecg/freeCG/releases/tag/v2.5.0). The same drills passed from 2.4.0 to 2.5.0 and back, on Windows and Linux.
+- **3.0.0** followed on 2026-12-27. Agents get what they need in one call more often, and more of Rust is read. [What changed](https://github.com/getfreecg/freeCG/releases/tag/v3.0.0). The same drills passed from 2.5.0 to 3.0.0 and back, on Windows and Linux.
 
 ## The decision for 1.0
 
