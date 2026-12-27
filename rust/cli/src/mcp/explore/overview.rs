@@ -36,7 +36,7 @@ pub struct Overview {
 }
 
 /// Whether a question wants an explanation, and not a place to change.
-fn asks_how(query: &str) -> bool {
+pub fn asks_how(query: &str) -> bool {
     let how = regex!(
         r"(?i-u:\b(how\s+(do|does|did|is|are)|what\s+happens|explain|describe|overview|architecture)\b)"
     );

@@ -161,7 +161,7 @@ fn changing_checkout(traversal: &str) {
         "**Exploration: total sum**\n\nFound 2 symbols across 1 file.",
         "- `sum` (a.ts:1) — 1 caller in `a.ts`",
         "**`a.ts`** — ",
-        "2\texport function total(){return sum(1);}",
+        "\nexport function total(){return sum(1);}",
     ] {
         assert!(answer.contains(part), "{part}: {answer}");
     }
@@ -210,7 +210,7 @@ fn changing_checkout(traversal: &str) {
         .contains("x+1"));
     let answer = mcp.ok("explore", json!({"query":"sum renamed"}));
     assert!(
-        answer.contains("1\t// moved\n2\texport function sum") && !answer.contains("total"),
+        answer.contains("1\t// moved\nexport function sum") && !answer.contains("total"),
         "{answer}"
     );
     let other = mcp.ok("explore", json!({"query":"sum total","projectPath":linked}));
@@ -300,7 +300,7 @@ fn a_question_how_it_works_gets_the_explanation() {
 fn check_lines(repo: &Path, answer: &str) -> usize {
     // An answer at its ceiling is cut within a block.
     let answer = answer.split("\n\n... (output truncated").next().unwrap();
-    let (mut file, mut fenced, mut count) = (Vec::new(), false, 0);
+    let (mut file, mut fenced, mut count, mut at) = (Vec::new(), false, 0, 0);
     for line in answer.split('\n') {
         if let Some(rest) = line.strip_prefix("**`").filter(|_| !fenced) {
             let path = rest.split_once("`**").unwrap().0;
@@ -309,9 +309,21 @@ fn check_lines(repo: &Path, answer: &str) -> usize {
         } else if line.starts_with("```") {
             fenced = !fenced;
         } else if fenced && !line.starts_with("... (gap") {
-            let (number, text) = line.split_once('\t').expect(line);
-            assert_eq!(text, file[number.parse::<usize>().unwrap() - 1], "{line}");
+            // Only the first line of a block and every tenth has its number.
+            let number = |l: &str| l.split_once('\t')?.0.parse::<usize>().ok();
+            let text = match number(line) {
+                Some(n) => {
+                    at = n;
+                    line.split_once('\t').unwrap().1
+                }
+                None => line,
+            };
+            assert!(at > 0, "no number: {line}");
+            assert_eq!(text, file[at - 1], "{line}");
+            at += 1;
             count += 1;
+        } else {
+            at = 0;
         }
     }
     count

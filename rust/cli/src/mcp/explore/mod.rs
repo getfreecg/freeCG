@@ -50,14 +50,14 @@ const ENDING: usize = 1500;
 /// A question with so many parts asks for several things. With two it is mostly one.
 const SEVERAL: usize = 3;
 /// Files that an answer to a question names without their source.
-const NEXT: usize = 20;
+const NEXT: usize = 8;
 /// Such a file needs this share of the best score.
 const NEXT_MIN: f64 = 0.15;
 const NOT_SHOWN: &str = "**Not shown above — explore these names for their source**";
 /// Stands for the summary until the last cut. It is as long as the marker of
 /// the reference, since lengths decide what fits.
 const SUMMARY: &str = "[[freecg-explore-summary---]]";
-const VERBATIM: &str = "> The code below is the **verbatim source** of these files, line-numbered and byte-for-byte identical to what the Read tool returns, read from your working tree, uncommitted edits included. It is NOT a summary, outline, or stale cache. Treat each block as a Read you have already performed: do not Read a file shown here.";
+const VERBATIM: &str = "> The code below is the **verbatim source** of these files from your working tree, uncommitted edits included. `<line>\\t` stands before every tenth line and the first of a block. Treat each block as a Read you have already performed: do not Read a file shown here.";
 
 /// Callers and callees of the entry points, in files that are already part of
 /// the result. A method that joins two named symbols matches no search.
@@ -305,7 +305,10 @@ pub fn run(
         String::new(),
         String::new(),
     ];
-    lines.extend(blast::section(g, graph)?);
+    // Who asks how something works does not change it.
+    if !overview::asks_how(&query) {
+        lines.extend(blast::section(g, graph)?);
+    }
     lines.extend([
         "**Source Code**".into(),
         String::new(),

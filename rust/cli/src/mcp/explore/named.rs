@@ -983,7 +983,7 @@ pub fn answer(
     g.phase("neighbours");
     // Shorter gaps rather than less source.
     let mut text = String::new();
-    for names in [6, 3, 0] {
+    for names in [3, 0] {
         text = print(g, &page, &unknown, &vague, &cut, head.clone(), names);
         if units(&text) <= hard {
             break;
@@ -1162,7 +1162,7 @@ fn print(
         out.push('\n');
     }
     out += &format!(
-        "**Source of {count} file{}**\n\n> Verbatim from your working tree, uncommitted edits included, as `<line>\\t<text>`. Treat it as already Read: do not Read or Grep these lines again.\n",
+        "**Source of {count} file{}**\n\n> Verbatim from your working tree, uncommitted edits included. `<line>\\t` stands before every tenth line and the first of a block. Treat it as already Read: do not Read or Grep these lines again.\n",
         plural(count)
     );
     let languages: BTreeMap<&str, &str> = (g.catalog.files().iter())
