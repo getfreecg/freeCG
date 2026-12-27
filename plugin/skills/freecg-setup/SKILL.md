@@ -38,7 +38,7 @@ cargo build --manifest-path rust/Cargo.toml --release --locked -p freecg-cli
 
 Ask the user which they want, and whether it is for all projects or only this one:
 
-- **freeCG first**: "To find or read code, call freecg_explore before grep or opening files. Use text search for logs, data and anything that is not code."
+- **freeCG first**: "To find or read code, call freecg_explore before grep or opening files. Use text search for logs, data and anything that is not code." Mistral Vibe needs its own line instead, because it does not show the model how to call the tool. Copy it from https://github.com/getfreecg/freeCG/blob/main/docs/agents.md#mistral-vibe
 - **As needed**: "Use freeCG for questions that span several files: how something works, who calls a symbol, what a change affects. If you know the file or the text to look for, read or grep directly. This replaces the freeCG server's advice to call it first."
 - **No rule**: add nothing.
 
