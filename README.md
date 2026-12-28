@@ -184,7 +184,7 @@ We fixed mistakes in freeCG on many of these projects, so other code can score l
 
 - **Claude Code gains on any code.** It was cheaper on every question.
 - **Mistral Vibe gains as much**, but only with [our line in its instructions](docs/agents.md#mistral-vibe).
-- **Codex: use it to find callers.** For questions about how code works, Sol costs about the same with freeCG and Astra costs more, because Codex already searches in few, large steps. We are [working on it](https://github.com/getfreecg/freeCG/issues/173).
+- **Codex: use it to find callers.** For questions about how code works, Sol costs about the same with freeCG and Astra costs more, because Codex already searches in few, large steps. From 3.0.1 on it gets shorter answers: on eight other questions Sol cost 9% less and Astra 10% less than without freeCG.
 - **As correct:** the answers named about as many of the expected parts as without freeCG. For callers the TypeScript compiler was the judge: 97 to 100% found, with and without.
 - **When Claude changed code**, it cost 12% less with freeCG: eight real changes, two runs each, 14 of 16 solved with and without. SpannerCG and CodeGraph were about as good there.
 - There were 1 to 4 runs per question, so small differences mean little. [Every question, high effort and the limits](docs/agent-tests.md)

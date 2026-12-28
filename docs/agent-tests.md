@@ -17,6 +17,7 @@ Claude Code reports its cost. For Codex and Vibe a [script](../baseline/agent-be
 - **Mistral Vibe: yes, with [our line in its instructions](agents.md#mistral-vibe).** It was cheaper on nine of ten questions, by 13 to 74%. Without the line it hardly uses freeCG, and with our earlier, shorter line it used 40% more tokens on famous projects.
 - **Codex with Sol: for finding callers.** For questions about how code works it costs about the same with freeCG: less on eight of ten questions, but 30 and 34% more on Gin and Tokio.
 - **Codex with Astra: only for finding callers.** It paid more on all ten questions about how code works, by 4 to 50%.
+- **Better for Codex from 3.0.1 on.** It now gets shorter answers. On eight other questions, two runs each, Sol cost 9% less than without freeCG and Astra 10% less. With 3.0.0 they cost 3 and 6% more there. The tables below are still from 3.0.0. [Details](history.md#codex-and-mistral-vibe).
 - **For small lookups you need no tool.** If the agent knows the file, reading it is cheapest.
 
 **Why do they differ?** Without freeCG, Claude and Mistral search in many small steps, about 10 and 13 per question, and pay for the whole conversation again at each one. One answer of freeCG replaces most of them. Codex already packs its search into 2 to 5 larger steps, so there is less to save. It also reads old text again at a twentieth of the price of new text, and an answer of freeCG is new text.
