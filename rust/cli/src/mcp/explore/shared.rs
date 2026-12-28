@@ -27,7 +27,14 @@ fn explores_the_reference_graph() {
         Some(String::from_utf8_lossy(&bytes).into_owned())
     };
     let cancel = AtomicBool::new(false);
-    let ask = |args: &Value| match run(&catalog, &read, &|| None, args, 25_000, &cancel) {
+    let ask = |args: &Value| match run(
+        &catalog,
+        &read,
+        &|| None,
+        args,
+        crate::mcp::tools::room(""),
+        &cancel,
+    ) {
         Ok(text) => text,
         Err(_) => "failed".into(),
     };
@@ -43,7 +50,7 @@ fn explores_the_reference_graph() {
         &read,
         &|| None,
         &calls[0],
-        25_000,
+        crate::mcp::tools::room(""),
         &AtomicBool::new(true)
     )
     .is_err());

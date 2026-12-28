@@ -11,12 +11,29 @@ use super::{
     graph::{callable, Source},
 };
 use freecg_overlay::catalog::{Symbol, Topic};
-use std::{cmp::Reverse, collections::HashMap, rc::Rc};
+use std::{
+    cmp::Reverse,
+    collections::{HashMap, HashSet},
+    rc::Rc,
+};
 
-/// A function of so many lines is one part.
-const WHOLE: u32 = 40;
-/// Lines of a part of longer code. The next one starts in its middle.
-const WINDOW: u32 = 24;
+/// How code is cut into parts.
+#[derive(Clone, Copy)]
+struct Size {
+    /// A function of so many lines is one part.
+    whole: u32,
+    /// Lines of a part of longer code. The next one starts in its middle.
+    window: u32,
+}
+const USUAL: Size = Size {
+    whole: 40,
+    window: 24,
+};
+/// For a short answer. In a long one so many pieces made Mistral open the files.
+const SMALLER: Size = Size {
+    whole: 24,
+    window: 12,
+};
 /// Longer parts have more words, which costs them a little.
 const LENGTH: f64 = 0.1;
 /// A word that every part of the file has counts half.
@@ -34,6 +51,12 @@ const SHARE: usize = 1900;
 pub const SMALL: usize = 900;
 /// A part counts less for each file before its own.
 const LATER: f64 = 0.3;
+/// Functions that the question names get at most this share of the room before the others.
+const ASKED: f64 = 0.6;
+/// The best parts fill this share of what is left before calls count.
+const BEST: f64 = 0.6;
+/// How much more a function then counts that the shown ones call.
+const CALLED: f64 = 3.0;
 /// A test next to the code counts less, unless the question is about tests.
 const TEST: f64 = 0.3;
 
@@ -47,7 +70,7 @@ struct Part<'s> {
 }
 
 /// Cut a file into parts.
-fn cut<'s>(symbols: &'s [Symbol], excerpt: &Excerpt) -> Vec<Part<'s>> {
+fn cut<'s>(symbols: &'s [Symbol], excerpt: &Excerpt, size: Size) -> Vec<Part<'s>> {
     let last = excerpt.last();
     let mut functions: Vec<&Symbol> = (symbols.iter())
         .filter(|n| callable(&n.kind) && n.line > 0 && n.detail.end_line >= n.line)
@@ -55,12 +78,12 @@ fn cut<'s>(symbols: &'s [Symbol], excerpt: &Excerpt) -> Vec<Part<'s>> {
     functions.sort_by_key(|n| (n.line, Reverse(n.detail.end_line)));
     let mut parts: Vec<Part> = Vec::new();
     let mut add = |mut start: u32, last: u32, of: Option<&'s Symbol>| {
-        let short = last.saturating_sub(start) < WHOLE;
+        let short = last.saturating_sub(start) < size.whole;
         while start <= last {
             let end = if short {
                 last
             } else {
-                last.min(start + WINDOW - 1)
+                last.min(start + size.window - 1)
             };
             parts.push(Part {
                 start,
@@ -72,7 +95,7 @@ fn cut<'s>(symbols: &'s [Symbol], excerpt: &Excerpt) -> Vec<Part<'s>> {
             start = if end == last {
                 last + 1
             } else {
-                start + WINDOW / 2
+                start + size.window / 2
             };
         }
     };
@@ -153,8 +176,9 @@ fn combined<'s>(
     file: &'s File,
     excerpt: &Excerpt,
     tests: bool,
+    size: Size,
 ) -> Vec<Part<'s>> {
-    let mut own = scored(topic, file, excerpt, tests);
+    let mut own = scored(topic, file, excerpt, tests, size);
     if each.is_empty() {
         return own;
     }
@@ -168,7 +192,7 @@ fn combined<'s>(
     let mut gain: HashMap<u32, f64> = HashMap::new();
     for t in each {
         let fits = t.score(&file.path);
-        for p in scored(t, file, excerpt, tests) {
+        for p in scored(t, file, excerpt, tests, size) {
             let best = gain.entry(p.start).or_default();
             *best = best.max(p.score / sum(t) * fits);
         }
@@ -181,8 +205,14 @@ fn combined<'s>(
     own
 }
 
-fn scored<'s>(topic: &Topic, file: &'s File, excerpt: &Excerpt, tests: bool) -> Vec<Part<'s>> {
-    let mut parts = cut(&file.symbols, excerpt);
+fn scored<'s>(
+    topic: &Topic,
+    file: &'s File,
+    excerpt: &Excerpt,
+    tests: bool,
+    size: Size,
+) -> Vec<Part<'s>> {
+    let mut parts = cut(&file.symbols, excerpt, size);
     let lines = topic.lines(&file.source.text);
     let mut often = vec![0.0; topic.words.len()];
     for part in &mut parts {
@@ -210,6 +240,14 @@ fn scored<'s>(topic: &Topic, file: &'s File, excerpt: &Excerpt, tests: bool) -> 
     parts
 }
 
+/// What belongs to a question besides its words, for a short answer.
+pub struct Near<'a> {
+    /// The functions that it names.
+    pub asked: &'a HashSet<String>,
+    /// The functions that others call.
+    pub calls: &'a dyn Fn(&[&Symbol]) -> HashSet<String>,
+}
+
 /// How many files have a part for sure.
 pub fn kept(room: usize) -> usize {
     (room / SHARE).clamp(1, KEPT)
@@ -226,7 +264,9 @@ pub fn divide<'s>(
     room: usize,
     tests: bool,
     lead: Option<(u32, u32)>,
+    near: Option<Near>,
 ) -> Vec<Chosen<'s>> {
+    let size = if near.is_some() { SMALLER } else { USUAL };
     let mut out: Vec<Chosen> = Vec::new();
     let mut parts: Vec<(usize, Part)> = Vec::new();
     let mut left = room;
@@ -238,7 +278,7 @@ pub fn divide<'s>(
             of: vec![],
             used: 0,
         };
-        let mut own = combined(topic, each, file, &chosen.excerpt, tests);
+        let mut own = combined(topic, each, file, &chosen.excerpt, tests, size);
         if i < first {
             if let Some((start, end)) = lead {
                 chosen.used += chosen.excerpt.cost(start, end);
@@ -257,6 +297,51 @@ pub fn divide<'s>(
         own.iter_mut().for_each(|part| part.score *= weight.powi(2));
         parts.extend(own.into_iter().map(|part| (i, part)));
     }
+    let Some(near) = near else {
+        fill(&mut out, parts, left);
+        return out;
+    };
+    let id = |part: &Part<'s>| part.of.map(|n| n.id.as_str());
+    // What the question names comes first, the shortest before the others.
+    let mut asked: Vec<&(usize, Part)> = (parts.iter())
+        .filter(|(_, p)| id(p).is_some_and(|id| near.asked.contains(id)))
+        .collect();
+    asked.sort_by_key(|(_, p)| {
+        let of = p.of.map_or(0, |n| n.detail.end_line - n.line);
+        (of, Reverse((p.score * 1e6) as u64))
+    });
+    let most = left - (left as f64 * ASKED) as usize;
+    for (i, part) in asked {
+        if left <= most || left < LEAST {
+            break;
+        }
+        left -= out[*i].add(part, left - most);
+    }
+    parts.sort_by(|a, b| b.1.score.total_cmp(&a.1.score));
+    let most = (left as f64 * (1.0 - BEST)) as usize;
+    let mut rest = 0;
+    for (n, (i, part)) in parts.iter().enumerate() {
+        if left < LEAST || left <= most {
+            break;
+        }
+        left -= out[*i].add(part, left);
+        rest = n + 1;
+    }
+    // Then short functions that the shown code calls count more.
+    let shown: Vec<&Symbol> = out.iter().flat_map(|c| c.of.iter().copied()).collect();
+    let called = (near.calls)(&shown);
+    let mut later: Vec<(usize, Part)> = parts.into_iter().skip(rest).collect();
+    for (_, part) in &mut later {
+        if id(part).is_some_and(|id| called.contains(id)) {
+            part.score *= CALLED;
+        }
+    }
+    fill(&mut out, later, left);
+    out
+}
+
+/// Add the best parts while there is room.
+fn fill<'s>(out: &mut [Chosen<'s>], mut parts: Vec<(usize, Part<'s>)>, mut left: usize) {
     parts.sort_by(|a, b| b.1.score.total_cmp(&a.1.score));
     for (i, part) in &parts {
         if left < LEAST {
@@ -264,7 +349,6 @@ pub fn divide<'s>(
         }
         left -= out[*i].add(part, left);
     }
-    out
 }
 
 #[cfg(test)]
@@ -294,26 +378,64 @@ mod tests {
 
     #[test]
     fn cuts_long_functions_into_windows() {
-        let source = Source::new("x\n".repeat(110));
+        let source = Source::new("x\n".repeat(80));
         let symbols = [
-            function("short", 3, 42),
+            function("short", 3, 26),
             function("inside", 5, 9),
-            function("long", 45, 100),
+            function("long", 29, 70),
         ];
         let excerpt = Excerpt::new(Rc::new(source));
-        let parts: Vec<_> = (cut(&symbols, &excerpt).iter())
+        let parts: Vec<_> = (cut(&symbols, &excerpt, SMALLER).iter())
             .map(|p| (p.start, p.end, p.of.map_or("", |n| n.name.as_str())))
             .collect();
         let expected = [
             (1, 2, ""),
-            (3, 42, "short"),
-            (43, 44, ""),
-            (45, 68, "long"),
-            (57, 80, "long"),
-            (69, 92, "long"),
-            (81, 100, "long"),
-            (101, 110, ""),
+            (3, 26, "short"),
+            (27, 28, ""),
+            (29, 40, "long"),
+            (35, 46, "long"),
+            (41, 52, "long"),
+            (47, 58, "long"),
+            (53, 64, "long"),
+            (59, 70, "long"),
+            (71, 80, ""),
         ];
         assert_eq!(parts, expected);
+    }
+
+    #[test]
+    fn named_and_called_functions_come_before_others() {
+        // Each function has one word of the question, and only some of them fit.
+        let mut text = String::new();
+        let mut symbols = Vec::new();
+        for i in 0..40u32 {
+            let line = i * 12 + 1;
+            text += &format!("fn f{i}() {{\n");
+            text += &"    send(parcel, parcel_van, parcel_depot);\n".repeat(10);
+            text += "}\n";
+            symbols.push(function(&format!("f{i}"), line, line + 11));
+        }
+        let files = [File {
+            path: "a.rs".into(),
+            symbols,
+            source: Rc::new(Source::new(text)),
+            score: 1.0,
+        }];
+        let mut topic = Topic::default();
+        topic.words = vec![("parcel".into(), 1.0)];
+        let shown = |asked: &[&str], called: &[&str]| -> Vec<String> {
+            let asked = asked.iter().map(|n| n.to_string()).collect();
+            let near = Near {
+                asked: &asked,
+                calls: &|_| called.iter().map(|n| n.to_string()).collect(),
+            };
+            let chosen = divide(&topic, &[], &files, 5_000, false, None, Some(near));
+            chosen[0].of.iter().map(|n| n.name.clone()).collect()
+        };
+        let has = |names: &[String], name: &str| names.iter().any(|n| n == name);
+        let plain = shown(&[], &[]);
+        assert!(!has(&plain, "f30") && !has(&plain, "f35"), "{plain:?}");
+        let near = shown(&["f30"], &["f35"]);
+        assert!(has(&near, "f30") && has(&near, "f35"), "{near:?}");
     }
 }

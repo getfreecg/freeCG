@@ -430,10 +430,11 @@ fn explore_shows_exact_lines_and_names_the_gaps() {
     assert!(check_lines(&repo, &named) > 120, "{named}");
     drop(mcp);
 
-    // Vibe cuts what is longer than 4,000 tokens, so it gets less at a time.
+    // Vibe cuts what is longer than 4,000 tokens, and new text is expensive for Codex. Both
+    // get less at a time.
     let long = json!({"query": "openStore packParcel weighParcel sendParcel closeStore"});
     let mut sizes = Vec::new();
-    for client in ["claude-code", "mistral-vibe"] {
+    for client in ["claude-code", "mistral-vibe", "codex-mcp-client"] {
         let mut mcp = Client::start(&repo, &cache, "direct");
         let hello = json!({"capabilities": {}, "clientInfo": {"name": client, "version": "1"}});
         mcp.request("initialize", hello);
@@ -443,6 +444,31 @@ fn explore_shows_exact_lines_and_names_the_gaps() {
         sizes.push(json!(answer).to_string().len());
     }
     assert!(sizes[0] > 13_000 && sizes[1] < 16_000, "{sizes:?}");
+    assert!(sizes[2] < sizes[1], "{sizes:?}");
+
+    // All callers are named, and a list that leaves some out says so.
+    let mut calls = "export function loadCrate() {\n  return 1\n}\n".to_owned();
+    for i in 0..150 {
+        calls += &format!("export function crateCallerWithALongerName{i}() {{\n  const loaded = loadCrate() + {i}\n  return loaded\n}}\n");
+    }
+    fs::write(repo.join("crates.ts"), calls).unwrap();
+    let mut mcp = Client::start(&repo, &cache, "direct");
+    let hello =
+        json!({"capabilities": {}, "clientInfo": {"name": "codex-mcp-client", "version": "1"}});
+    mcp.request("initialize", hello);
+    let answer = mcp.ok("explore", json!({"query": "Who calls loadCrate?"}));
+    assert!(answer.contains("(150 found)"), "{answer}");
+    assert!(answer.contains("These are all uses"), "{answer}");
+    for i in 0..150 {
+        let name = format!("crateCallerWithALongerName{i}");
+        assert!(
+            answer.contains(&format!("{name}:")) || answer.contains(&format!("{name} (")),
+            "{i}: {answer}"
+        );
+    }
+    let some = mcp.ok("callers", json!({"symbol": "loadCrate"}));
+    assert!(some.contains("(150 found, 20 shown)"), "{some}");
+    drop(mcp);
 
     // A long function that was asked for by name comes in full when there is room, also
     // among many names. The folder of a named file is not a symbol.

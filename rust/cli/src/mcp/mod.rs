@@ -154,8 +154,7 @@ struct Server {
     asked_roots: bool,
     running: Running,
     answers: Receiver<Value>,
-    /// The longest answer that the client passes on whole.
-    room: usize,
+    room: tools::Room,
 }
 
 impl Server {
@@ -302,7 +301,7 @@ impl Server {
             match tools::run(workspace, name, args, self.room, cancel) {
                 Err(tools::Failure::Changed) => {}
                 Err(tools::Failure::Message(m)) => return Err(m),
-                Ok(text) => return Ok(note + &tools::fit(text, self.room + 1_000)),
+                Ok(text) => return Ok(note + &tools::fit(text, self.room.whole + 1_000)),
             }
         }
         Err("files kept changing while they were read. Try again".into())

@@ -31,7 +31,7 @@ mod shared;
 mod text;
 mod users;
 
-use super::tools::{plural, prefix, string, units, Outcome};
+use super::tools::{plural, prefix, string, units, Outcome, Room};
 use budget::Budget;
 use freecg_contracts::Direction::{Incoming, Outgoing};
 use freecg_overlay::catalog::{Catalog, History, Topic};
@@ -193,16 +193,17 @@ pub fn run(
     read: Read,
     past: Past,
     args: &Value,
-    room: usize,
+    room: Room,
     cancel: &AtomicBool,
 ) -> Outcome<String> {
+    let short = room.short;
     let query = text::normalize(string(args, "query")?);
     let g = &Graph::new(catalog, read, &query, cancel);
     let files = catalog.files().iter().map(|f| f.path.as_str());
     // The parts of a path are neither words nor symbols of the question.
     let (paths, symbols) = paths::take(files, &query);
     let indexed = catalog.files().len();
-    let budget = &Budget::new(indexed, room);
+    let budget = &Budget::new(indexed, room.source);
     let asked = args["maxFiles"].as_f64().filter(|n| *n != 0.0);
     let asked = asked.map(|n| n.clamp(1.0, 20.0).ceil() as usize);
     // Next to a file a few names are enough, unless they drown in other words.
@@ -323,7 +324,21 @@ pub fn run(
     let room = (budget.total * 9 / 10).saturating_sub(size + ENDING);
     let kept = ranked.order.len().min(passages::kept(room));
     let mut texts: HashMap<usize, sections::Section> = HashMap::new();
+    // The functions that the question names.
+    let mut named: HashSet<String> = HashSet::new();
     if let Some(topic) = topic {
+        let names = if short {
+            text::tokens(&symbols)
+        } else {
+            vec![]
+        };
+        for name in names.iter().filter(|t| text::spelled(t)) {
+            let found = g.definitions(name)?;
+            let found: Vec<_> = found.iter().filter(|n| graph::callable(&n.kind)).collect();
+            if found.len() <= 3 {
+                named.extend(found.iter().map(|n| n.id.clone()));
+            }
+        }
         let order = &ranked.order[..ranked.order.len().min(most)];
         let mut of = Vec::new();
         for i in order {
@@ -341,7 +356,19 @@ pub fn run(
             .filter(|o| of.first().is_some_and(|f| f.path == o.file))
             .map(|o| o.lines);
         let tests = rank::about_tests(&query);
-        let chosen = passages::divide(topic, &parts, &of, room, tests, lead);
+        let near = passages::Near {
+            asked: &named,
+            calls: &|of| {
+                let ids = of.iter().map(|n| n.id.as_str());
+                if g.reach(ids.clone(), Outgoing).is_err() {
+                    return HashSet::new();
+                }
+                (ids.filter_map(|id| g.near(id, Outgoing).ok()).flatten())
+                    .map(|(n, _)| n.id.clone())
+                    .collect()
+            },
+        };
+        let chosen = passages::divide(topic, &parts, &of, room, tests, lead, short.then_some(near));
         for ((i, file), chosen) in order.iter().zip(&of).zip(&chosen) {
             if let Some(section) = files.passages(&file.symbols, chosen, topic) {
                 texts.insert(*i, section);
