@@ -27,6 +27,7 @@ mod projects;
 mod query;
 mod remote;
 mod report;
+mod setup;
 mod supply;
 mod uri;
 #[cfg(windows)]
@@ -59,6 +60,7 @@ freecg index|status [--cache DIR] [--repo DIR] [TEAM]
 freecg report FILE [--cache DIR] [--repo DIR]
 freecg dashboard [--port PORT] [--cache DIR] [--repo DIR] [SERVER [--ca FILE]]
 freecg hooks install|remove [--cache DIR] [--repo DIR]
+freecg setup vibe [--cache DIR]
 freecg log [--cache DIR]
 freecg migrate [--write] [--repo DIR]
 freecg list SERVER [--ca FILE]
@@ -86,6 +88,7 @@ and tags. It lists clones that were indexed with this cache. SERVER adds the
 repositories of a team server.
 hooks install lets Git start an index after a commit, switch, merge or rebase, in
 the background and only for a clone that was indexed before.
+setup vibe adds freeCG to the settings and instructions of Mistral Vibe for this user.
 migrate shows how to move a checkout from spannercg. --write creates freecg.json.
 Local commands index current changes. Without --cache they use the directory
 in FREECG_CACHE, or else the per-user cache directory.
@@ -340,7 +343,7 @@ fn run() -> Result<Value, String> {
         };
     }
     let argument = match command {
-        "search" | "node" | "callers" | "callees" | "report" | "hooks" => Some(
+        "search" | "node" | "callers" | "callees" | "report" | "hooks" | "setup" => Some(
             args.next()
                 .and_then(|v| v.into_string().ok())
                 .filter(|v| !v.trim().is_empty())
@@ -377,7 +380,9 @@ fn run() -> Result<Value, String> {
     let server = address
         .map(|address| Server::parse(&address, ca.as_deref()))
         .transpose()?;
-    if limit.is_some() && (argument.is_none() || matches!(command, "node" | "report" | "hooks")) {
+    if limit.is_some()
+        && (argument.is_none() || matches!(command, "node" | "report" | "hooks" | "setup"))
+    {
         return Err(USAGE.into());
     }
     let limit = limit.unwrap_or(20);
@@ -410,7 +415,10 @@ fn run() -> Result<Value, String> {
         ("hooks", Some(action), cache, repo, None, None, None) => {
             hooks::run(&action, cache, &repo.unwrap_or_else(|| ".".into()))
         }
-        ("report" | "hooks", ..) => Err(USAGE.into()),
+        ("setup", Some(agent), cache, None, None, None, None) if agent == "vibe" => {
+            setup::vibe(cache)
+        }
+        ("report" | "hooks" | "setup", ..) => Err(USAGE.into()),
         ("list", None, None, None, None, Some(server), None) => remote::list(send(server)),
         (
             "fetch" | "refresh",

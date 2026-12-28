@@ -1,6 +1,6 @@
 # Connect freeCG to your agent
 
-Any agent that speaks MCP over standard input and output can use freeCG. The command is `freecg mcp`. No account, key or server is needed, and freeCG never edits your agent's settings.
+Any agent that speaks MCP over standard input and output can use freeCG. The command is `freecg mcp`. No account, key or server is needed, and freeCG changes an agent's settings only if you run `freecg setup vibe`.
 
 ## Let the agent do it
 
@@ -39,7 +39,7 @@ Claude Code, Codex, Gemini CLI and Antigravity can install the [plugin](../plugi
 | --- | --- | --- |
 | Claude Code | `claude mcp add --scope user freecg -- freecg mcp` | Used |
 | Codex | `codex mcp add freecg -- freecg mcp`, or [TOML](#codex) in `~/.codex/config.toml` | Used, with the TOML entry |
-| Mistral Vibe | [TOML](#mistral-vibe) in `~/.vibe/config.toml` | Used |
+| Mistral Vibe | `freecg setup vibe` after 3.0.2, or [by hand](#mistral-vibe) | Used |
 | Cursor | [JSON](#cursor-and-gemini-cli) in `~/.cursor/mcp.json` | Not tried. Its page about MCP is gone |
 | Gemini CLI | [JSON](#cursor-and-gemini-cli) in `~/.gemini/settings.json` | From its [documentation](https://geminicli.com/docs/reference/configuration/) |
 | VS Code with Copilot | [JSON](#vs-code) in `~/.copilot/mcp-config.json` or `.mcp.json` | From its [documentation](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) |
@@ -62,6 +62,16 @@ Indexing starts when your agent starts the server, not at its first question. If
 
 ### Mistral Vibe
 
+Run this once on each machine, then restart Vibe. It comes with the first version after 3.0.2:
+
+```sh
+freecg setup vibe
+```
+
+It adds the server to `~/.vibe/config.toml` and one line to `~/.vibe/AGENTS.md`, or in the folder that `VIBE_HOME` names. A server named `freecg` and a line that are already there stay. Windows and WSL are two machines here, unless they share the files. To undo it, delete the marked line and the server.
+
+By hand, or with an older version, add the server:
+
 ```toml
 [[mcp_servers]]
 name = "freecg"
@@ -72,7 +82,7 @@ startup_timeout_sec = 30
 tool_timeout_sec = 300
 ```
 
-**Add this line to your instructions file as well**, for example `~/.vibe/AGENTS.md`. Vibe 3.2 tells the model only the name of the server, so it hardly uses freeCG without it. The line gives the exact call, which saves two steps in every session. `mcp_freecg` in it is `mcp_` and the `name` from above.
+**Then add this line to your instructions file**, for example `~/.vibe/AGENTS.md`. Vibe 3.2 tells the model only the name of the server, so it hardly uses freeCG without it. The line gives the exact call, which saves two steps in every session. `mcp_freecg` in it is `mcp_` and the `name` from above.
 
 ```text
 To find or read code, call freeCG before grep or opening files. Skip the tool search and call it with run_typescript: `async function main() { return await tools.mcp_freecg.freecg_explore({query: "..."}); }`. The query is a question or up to 24 names of symbols and files, all in one. Make one freeCG call per script, as Vibe cuts off longer results. Answer as soon as you can. Use text search for logs, data and anything that is not code.
