@@ -106,6 +106,7 @@ Commands print JSON. Errors go to stderr with a nonzero exit status. Each comman
 | `report FILE` | One HTML page about the checkout. It runs no script and loads nothing from the network |
 | `dashboard` | Serve a page on this machine with search across repositories, branches and tags |
 | `hooks install` or `hooks remove` | Let Git start an index after an operation, or stop that |
+| `setup vibe` | Add freeCG to the [settings and instructions of Mistral Vibe](../../docs/agents.md#mistral-vibe). Later runs change nothing |
 | `migrate` | How to move a checkout from spannercg |
 
 `--limit` takes 1 to 1000, default 20. `--repo DIR` selects a checkout. `--cache DIR` replaces the [per-user cache directory](../../docs/upgrading.md#the-cache) with another existing, private directory outside the checkout, and so does the environment variable `FREECG_CACHE` for all commands. The option wins over the variable. [What the cache holds](../../docs/upgrading.md#the-cache)
