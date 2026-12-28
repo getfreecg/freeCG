@@ -72,8 +72,7 @@ freecg dashboard             # the page shown above
 ```
 
 The [command line guide](rust/cli/README.md) lists every command, tool and setting.
-[Install, upgrade and roll back](docs/upgrading.md) also explains the cache.
-[Run a team server](docs/team-server.md) covers deployment, backup and rollback.
+[Install, upgrade and roll back](docs/upgrading.md) also explains the cache, and [Run a team server](docs/team-server.md) covers deployment and backup.
 
 ## See it in a browser
 
@@ -173,7 +172,7 @@ Where it finds less:
 
 We fixed mistakes in freeCG on many of these projects, so other code can score lower. In TypeScript and C++ about 40% of freeCG's links are in code that the compiler did not build, and they are not scored. [Rule, limits and every project](baseline/accuracy/README.md).
 
-**Claude and Mistral spend about a third to a half less for the same answer.** With Codex, freeCG pays for finding callers. We compared three with and without freeCG 3.0, at low effort. Your own code is closer to the first two columns, because no model has seen it:
+**Claude and Mistral spend about a third to a half less for the same answer.** Codex saves most on finding callers. We compared the three with and without freeCG 3.0.0, at low effort. Your own code is closer to the first two columns, because no model has seen it:
 
 | Change in cost with freeCG, low effort | Code newer than the model | Every caller of a function | Famous projects |
 | --- | ---: | ---: | ---: |
@@ -184,7 +183,7 @@ We fixed mistakes in freeCG on many of these projects, so other code can score l
 
 - **Claude Code gains on any code.** It was cheaper on every question.
 - **Mistral Vibe gains as much**, but only with [our line in its instructions](docs/agents.md#mistral-vibe).
-- **Codex: use it to find callers.** For questions about how code works, Sol costs about the same with freeCG and Astra costs more, because Codex already searches in few, large steps. From 3.0.1 on it gets shorter answers: on eight other questions Sol cost 9% less and Astra 10% less than without freeCG.
+- **Codex gains less,** because it already searches in few, large steps. From 3.0.1 on it gets shorter answers, which the table does not show yet: on eight other questions Sol cost 9% less and Astra 10% less than without freeCG. On the ten questions of the table Sol cost 13% less and Astra 4% more.
 - **As correct:** the answers named about as many of the expected parts as without freeCG. For callers the TypeScript compiler was the judge: 97 to 100% found, with and without.
 - **When Claude changed code**, it cost 12% less with freeCG: eight real changes, two runs each, 14 of 16 solved with and without. SpannerCG and CodeGraph were about as good there.
 - There were 1 to 4 runs per question, so small differences mean little. [Every question, high effort and the limits](docs/agent-tests.md)
@@ -279,9 +278,10 @@ The environment variable `FREECG_CACHE` or the option `--cache DIR` chooses anot
 ## What it does not do yet
 
 - **Other languages.** CUDA and Metal are read as C++, so code that only they allow can be missed. HCL files of Terragrunt, Packer and Nomad are read like Terraform, but no compiler has checked their links. For VB.NET, constants are linked in their own file only, as in C#, and most links to fields are left out. In Java, Kotlin and Scala, a call whose type comes from a library outside the repository gets a link only if a build has [downloaded the jar](rust/extraction/README.md#library-jars) on this machine.
-- **Very large repositories.** Memory grows with the source: Mathlib needs 2.2 GB and VS Code about the same. From 1.1 on, a repository with over 100,000 files and several gigabytes of source needs about 14 GB, where 1.0 ran out of memory at 42 GB. An edit of a Lean file there takes 1 to 2 seconds. In projects of 4,096 files or more, freeCG links only the edited files and those that mention what changed. It links everything again after a new or removed file, a change to a very widely used name, or a changed declaration in Ruby, Lua or Objective-C. The first index can take minutes. Leave out large folders of data or generated code with [`exclude`](rust/cli/README.md#project-settings) before you start it. VS Code (21,743 files) takes 20 s and 2.2 GB of memory to index, and 1.2 GB of disk. An answer after an edit takes 1.3 s and up to 2.9 GB there, and 2 s for the first edit after a start. In a repository of 3,600 files it takes 0.24 s.
+- **Very large repositories.** Memory grows with the source. VS Code (21,743 files) takes 20 s, 2.2 GB of memory and 1.2 GB of disk to index. The Linux kernel, in C (73,940 indexed files), took 137 s and 9.7 GB with 2.0.3. Leave out large folders of data or generated code with [`exclude`](rust/cli/README.md#project-settings) before the first index.
+- **Edits in large projects.** From 4,096 files on, freeCG links only the edited files and those that mention what changed. It links everything again after a new or removed file, a change to a very widely used name, or a changed declaration in Ruby, Lua or Objective-C.
 
-[The progress tracker](PROGRESS.md) has the current state, and [the record](docs/history.md) what was built and measured, including results that went against us.
+[Progress](PROGRESS.md) has the current state, and [the record](docs/history.md) what was built and measured, including results that went against us.
 
 ## Contributing
 

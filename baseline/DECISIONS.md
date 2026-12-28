@@ -82,7 +82,8 @@ peak resident memory, mapped bytes and disk footprint. Separate server
 and client costs. Distinguish fresh processes from cold OS caches. Compute
 break-even using the measured mix and observed query counts per generation.
 Keep direct reads when they win. Decide on opt-in, automatic selection or
-default activation only after this replay. No such replay has run yet.
+default activation only after this replay. It ran for 1.0, and direct reads stayed
+the default: [the results](../docs/release-candidate.md#csr).
 
 ## PostgreSQL import diagnostic
 

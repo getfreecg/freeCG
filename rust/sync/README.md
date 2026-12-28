@@ -1,4 +1,4 @@
-# Goal 09 - graph sync fixture
+# Copies of a server graph for offline use
 
 From the repo root, prepare the disposable Windows PostgreSQL
 installation described in ../postgres/README.md. Reapply ../server/reader.sql

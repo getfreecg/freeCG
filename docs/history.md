@@ -395,7 +395,7 @@ Measured with freeCG 1.0 (commit 61da6d7) on 22 December 2026 on an idle Windows
 - **Coverage** includes 53 languages in the [inventory](../rust/extraction/coverage/coverage.json). All inventory samples ran natively. Elixir, Haskell, Lean, SQL, HCL, PowerShell, Bash, Perl, HTML, CSS, Emacs Lisp and Gradle are not in the reference. Across the full suite 206 matched natively and 15 matched through fallback.
 - **Typed map cost** split [12 paired runs](../baseline/syntax-v34-scoped.json) evenly against 139acaa. Median extraction was 570.5 ms versus 569.4 ms.
 - **Local verification** passed 340 workspace tests, 22 kernel tests and both SQLite fixture sets.
-- **Early graph comparison.** All 5,395 nodes matched, and Rust left out 1,586 [reference edges](../baseline/source-graph.json). Their breakdown is under [verified differences](../PROGRESS.md#verified-differences). Later work compares with compilers, see below.
+- **Early graph comparison.** All 5,395 nodes matched, and Rust left out 1,586 [reference edges](../baseline/source-graph.json). Their breakdown is under [verified differences](port.md#verified-differences). Later work compares with compilers, see below.
 
 ## Releases
 

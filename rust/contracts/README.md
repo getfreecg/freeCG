@@ -1,4 +1,4 @@
-﻿# v1 graph boundary
+# The interface of storage
 
 IDs are opaque UTF-8 strings local to an immutable repository and generation.
 Lines start at one, columns at zero in upstream language units. Preserve

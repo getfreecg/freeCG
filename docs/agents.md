@@ -26,8 +26,7 @@ Set up freeCG, a local code graph that you use through MCP.
    or switch of branch, and offer the one we are in. For each that I name, and
    no other, run `freecg index` and then `freecg hooks install` in it. This
    adds a few lines to its Git hooks. If it says that another tool manages
-   the hooks, show me the message and change nothing. It needs freeCG 1.2 or
-   later: with an older version, offer me the upgrade or skip this step.
+   the hooks, show me the message and change nothing.
 6. Tell me to restart you if you need it. Afterwards call `freecg_status`
    and tell me how many files it indexed.
 ```
@@ -41,10 +40,10 @@ Claude Code, Codex, Gemini CLI and Antigravity can install the [plugin](../plugi
 | Claude Code | `claude mcp add --scope user freecg -- freecg mcp` | Used |
 | Codex | `codex mcp add freecg -- freecg mcp`, or [TOML](#codex) in `~/.codex/config.toml` | Used, with the TOML entry |
 | Mistral Vibe | [TOML](#mistral-vibe) in `~/.vibe/config.toml` | Used |
-| Cursor | [JSON](#cursor-and-gemini-cli) in `~/.cursor/mcp.json` | From its [documentation](https://cursor.com/docs/mcp) |
+| Cursor | [JSON](#cursor-and-gemini-cli) in `~/.cursor/mcp.json` | Not tried. Its page about MCP is gone |
 | Gemini CLI | [JSON](#cursor-and-gemini-cli) in `~/.gemini/settings.json` | From its [documentation](https://geminicli.com/docs/reference/configuration/) |
-| VS Code | [JSON](#vs-code) in `.vscode/mcp.json` or your user profile | From its [documentation](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) |
-| OpenCode | [JSON](#opencode) in `opencode.json` | From its [documentation](https://opencode.ai/docs/mcp-servers/) |
+| VS Code with Copilot | [JSON](#vs-code) in `~/.copilot/mcp-config.json` or `.mcp.json` | From its [documentation](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) |
+| OpenCode | [JSON](#opencode) in `opencode.json` or `opencode.jsonc` | From its [documentation](https://opencode.ai/docs/mcp-servers/) |
 | Zed | [JSON](#zed) in `settings.json` | From its [documentation](https://zed.dev/docs/ai/mcp) |
 
 "Used" means that the agent has answered questions with freeCG. The others follow the agent's documentation of December 2026 and were not tried. If one is wrong, please [open an issue](https://github.com/getfreecg/freeCG/issues).
@@ -89,9 +88,13 @@ With it, Mistral cost [33 to 57% less](agent-tests.md) than without freeCG.
 
 ### VS Code
 
+For Copilot, in `~/.copilot/mcp-config.json` for all projects, or in `.mcp.json` in the root of one:
+
 ```json
-{"servers": {"freecg": {"type": "stdio", "command": "freecg", "args": ["mcp"]}}}
+{"mcpServers": {"freecg": {"type": "stdio", "command": "freecg", "args": ["mcp"], "tools": ["*"]}}}
 ```
+
+The older `.vscode/mcp.json` is only for Copilot's local agent, which VS Code removes in February 2027. It has `servers` in place of `mcpServers` and no `tools`.
 
 ### OpenCode
 
@@ -122,7 +125,7 @@ freecg hooks install
 
 ## How the agent should use it
 
-The server already tells the agent to ask freeCG before it searches or reads files, but not every agent passes that on. Claude Code shows it all to the model. Codex 0.180 shows the first line, which says what to do from freeCG 2.2 on. From 2.5 on it also says how to call the tool, which saves Codex a step. Mistral Vibe 3.2 shows the name of the server and nothing else, so it needs [a line of its own](#mistral-vibe). With Codex up to freeCG 2.1, add the rule "freeCG first", or freeCG is hardly used. One line in the agent's instructions file, such as `AGENTS.md` or `CLAUDE.md`, decides it. Put it in your user-wide file for all projects, or in a repository for everyone who works there.
+The server already tells the agent to ask freeCG before it searches or reads files, but not every agent passes that on. Claude Code shows it all to the model. Codex 0.180 shows the first line, which says what to do and how to call the tool. Mistral Vibe 3.2 shows the name of the server and nothing else, so it needs [a line of its own](#mistral-vibe). One line in the agent's instructions file, such as `AGENTS.md` or `CLAUDE.md`, decides it. Put it in your user-wide file for all projects, or in a repository for everyone who works there.
 
 **freeCG first.** For large or unfamiliar code:
 

@@ -20,16 +20,9 @@ The steps below were run on Windows and on Linux with published versions, last f
 
 What happens next:
 
-- If the new version links code differently, the first use of each checkout parses every file again. For the 1,256 files of this repository that took about 5 to 12 seconds.
+- If the new version reads or links code differently, the first use of each checkout parses every file once more. For the 1,256 files of this repository that took about 5 to 12 seconds. This is so for 2.0.2, 2.4.0 and 3.0.0. From 2.0.0 to 2.0.1 it happens in large Lean projects, after the first edit. All other versions since 2.0 keep the index.
 - Answers include uncommitted edits as before.
-- The index of the old version stays until the next commit, so that both programs work. From 1.1 on, parsed files take less space: here the cache shrank from 96 MB to 71 MB.
-- From 2.0.0 to 2.0.1 the graph of a commit stays, but parsed files are kept in a new way. So a large Lean project reads all its files once more after the first edit.
-- 2.0.2 links some code differently than 2.0.1, so each checkout is parsed once more.
-- 2.0.3, 2.1.0, 2.2.0 and 2.3.0 keep the indexes and parsed files of 2.0.2.
-- 2.4.0 links PHP differently and also reads CUDA and Metal, so each checkout is parsed once more.
-- 2.5.0 keeps the indexes and parsed files of 2.4.0.
-- 3.0.0 reads more of Rust, so each checkout is parsed once more.
-- 3.0.1 keeps the indexes and parsed files of 3.0.0.
+- The index of the old version stays until the next commit, so that both programs work.
 - Two builds can print the same version between releases. Compare their SHA-256 if you must tell them apart.
 
 ## Roll back
@@ -89,7 +82,7 @@ We cut files short, emptied them and flipped single bits. No answer was wrong.
 
 ## Plugin
 
-The [plugin](../plugin/README.md) does not contain the program, so upgrade both. Adding the marketplace and installing the plugin from the public repository worked in Claude Code 2.1.354 and Codex 0.179.0. No agent was run with it in this test.
+The [plugin](../plugin/README.md) does not contain the program, so upgrade both. Adding the marketplace and installing the plugin from the public repository worked in Claude Code 2.1.358 and Codex 0.180.0. No agent was run with it in this test.
 
 ## Not supported
 

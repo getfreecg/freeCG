@@ -1,9 +1,8 @@
-# Goal 07: PostgreSQL schema (rust/postgres/schema)
+# PostgreSQL schema
 
 PostgreSQL migration and tests for the freeCG graph store, matching the v1
 boundary in `rust/contracts` and the SQLite reference schema in
-`rust/sqlite/schema.sql`. This directory contains SQL and tests only; no code here
-connects to a database, and no database was contacted while writing it.
+`rust/sqlite/schema.sql`. This directory contains SQL and tests only.
 
 ## Files
 
@@ -46,8 +45,8 @@ done
 ```
 
 Any assertion failure aborts with `ON_ERROR_STOP` and a non-zero exit code.
-Astra runs these shared tests against a real PostgreSQL; they have not been
-executed locally in this worktree (no database connection was made).
+`node rust/postgres/test.cjs` starts a PostgreSQL of its own and runs them, see
+[the integration tests](../README.md).
 
 ## Mapping to rust/contracts and rust/sqlite/schema.sql
 
@@ -85,8 +84,6 @@ with checks of a whole statement in `freecg_guard_added()` and `freecg_publish()
 
 ## Limitations
 
-- Tests are written but were not executed here (no database available or
-  contacted); syntax and semantics need a real PostgreSQL run by Astra.
 - `freecg_now_ms()` uses wall-clock milliseconds; it is not monotonic.
 - The `freecg.allow_admin` session-local switch exempts the administrative
   functions from the immutability guards; it is not a security boundary -

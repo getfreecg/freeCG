@@ -1,4 +1,4 @@
-﻿# PostgreSQL integration tests
+# PostgreSQL integration tests
 
 From the root, install the test-only Windows binaries and driver.
 
