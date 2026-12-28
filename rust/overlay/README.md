@@ -1,8 +1,8 @@
-# Shared local graph
+# Commits and edits
 
-Enable the native feature on freecg-overlay. The checkout module is
-experimental. See ../extraction/README.md for the language inventory and fixture coverage. The extractors
-and resolver support a subset of their semantics.
+How the worktrees of a clone share the index of a commit, and how each adds its own edits.
+[Parsing and linking](../extraction/README.md) has the languages. As a library, enable the
+feature `native` of freecg-overlay.
 
 ## Lifecycle
 

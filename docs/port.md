@@ -1,0 +1,149 @@
+# The twelve goals of the port
+
+freeCG began as a port of SpannerCG, a TypeScript program, called "the reference" here (commit b4f30132ff1c80596efc96154861bfd3c344b17d). This page keeps the goals of that work and how each was checked, up to 2.0. Figures were true for the version of their time. [The current state](../PROGRESS.md) and [newer measurements](history.md) have their own pages.
+
+| Goal | State | Evidence or next gate |
+|---|---|---|
+|01 Baseline|Verified|baseline/README.md and baseline/evidence. Two clean replays and sync parity.|
+|02 Interfaces|Verified|rust/contracts, 34 operations mapped, two offline tests and Clippy passed|
+|03 SQLite|Verified|Rust matched both directions and all nodes in three states. See baseline/sqlite.json and check-reader.py|
+|04 CSR|Positive warm traversal, disabled by default|All five walks matched and ran about 4.5x to 5.4x faster than Rust SQLite by median. Break-even 150 deep walks or 8,864 simple caller lookups per rebuild. Direct reads remain default. See baseline/DECISIONS.md|
+|05 Worktrees|Fixture gate verified|Committed native SQLite base, concurrent conflicting edits, pinned readers, fresh index parity, branch switch, process restart and corrupt overlay recovery passed. Native source slice only. Full inventory and graph scans remain|
+|06 LMDB|Trace measured, SQLite retained|Faster LMDB hash reads, slower p95 commits. No end-to-end gain established|
+|07 PostgreSQL|Graph gate verified|Rust bulk import, pooled reads, scoped discovery, rollback, restart and indexed lookups passed on 17.12. Ordered search differs in 5 of 14 cases. See rust/postgres/README.md|
+|08 Team API|Local fixture gate verified|Authenticated loopback queries, bounded edges, opt-in source, approved Git commits, retry, rollback, revocation and four sessions passed. See rust/server/README.md and baseline/network.json. No public deployment or sustained capacity claim|
+|09 Sync|Local fixture gate verified|Full 126,121 application bytes, one-file delta 63,198, unchanged 482. Drop, corruption, revocation, offline restart, rollback, private overlay rebase and clean TypeScript graph parity passed. See rust/sync/README.md and baseline/sync.json. Whole graph in memory, manual retention, native overlay limits|
+|10 Extraction|Gate met|All 25 comparisons with the reference pass, and each accepted difference has a reason. In 137 projects and 16 languages at least 99.5% of links are correct and over 90% are found, more than in SpannerCG and CodeGraph ([accuracy](../baseline/accuracy/README.md)). [Details](#goal-10-extraction)|
+|11 Native CLI and MCP|Verified on Windows and Linux|Indexing and queries need no Node, SDK or database server. Clean install, upgrade, rollback, backup and restore pass in the [drills](../baseline/drills/README.md). macOS is tested in CI only. The [command line guide](../rust/cli/README.md) lists what only the TypeScript program does. [Details](#goal-11-native-cli-and-mcp)|
+|12 Release readiness|[1.0.0](https://github.com/getfreecg/freeCG/releases/tag/v1.0.0) released on 2026-12-23|Speed, memory, CSR on and off, the server on 2 CPUs and 4 GB and 120 agent runs were measured on an idle machine. CSR stays optional. [All releases](history.md#releases)|
+
+## Goal 10. Extraction
+
+### After 1.0
+
+- Done for 1.1: index very large repositories with less memory and faster ([#37](https://github.com/getfreecg/freeCG/issues/37)).
+- Done for 1.1: callback parameters in TypeScript and JavaScript have the type that their context states. Hono went from 84.0% to 96.5% found, and [eight projects](../baseline/accuracy/README.md#typescript-callbacks) are at 94.8% or more. Indexing takes longer: 27.8 s to 38.4 s for VS Code.
+- Done for 1.1: SQL files are indexed ([#24](https://github.com/getfreecg/freeCG/issues/24)).
+- Done for 1.1: Ruby, C++ and Kotlin are above 90% found on held-out projects too (92.4%, 97.9% and 99.3%), and Scala went from 92.1% to 96.0% over all.
+- The TypeScript reference was removed for 2.0. Its [answers are saved](../baseline/saved/README.md), and commit [81d52de](https://github.com/getfreecg/freeCG/tree/81d52de1b65946a29bb6f006cddd33e96178d35c) is the last one that can run it.
+
+### Whole repository
+
+`python baseline/whole_graph.py` compares every indexed file of a repository with the reference. A missing edge is a difference, not a defect: compilers show that about 4 in 10 TypeScript and nearly half of the Rust edges of the reference are wrong. Parity is therefore judged against compilers, and by what only the reference gets right.
+
+- In TypeScript the reference gets 14 edges right that native lacks, out of about 22,000 confirmed ones. `baseline/ts-audit/audit.cjs` lists them.
+- Of the reference's 15,254 nodes, 19 are missing. 11 are routes that it reads from comments and strings. The rest are in C and C++ fixtures.
+- **VB.NET** resolves by scopes and types. Against Roslyn on 9 projects 99.98% of its links are correct and 99.0% are found. Most links to values are left out, and larger projects take up to twice as long to index as before. Since v70, constants are linked in their own file, as in C#: 1,230 links correct, none wrong, 99.4% found ([method](../baseline/accuracy/README.md)).
+- **TypeScript and JavaScript edges** follow declared types, inferred results, imports and CommonJS exports. The [compiler audit](../baseline/ts-audit/summary.json) of this repository found 99.98% precision and 99.85% recall, up from 90.2% and 90.5%. The reference had 57.9% and 94.8%. On three public projects precision was at least 99.96% and recall 86% to 97%. Indexing may be slightly slower: 6.33 s to 6.83 s by median over 8 pairs on a busy machine. Later work [types callback parameters from their context](../rust/extraction/README.md#typescript-and-javascript).
+- **Run-time dispatch** is ported: callbacks, events, interfaces, components, stores, job queues and C function pointers. [19 fixture projects](../baseline/synthesizers.json) are compared with the reference, and each remaining difference has a reason in its fixture.
+- **Rust edges** now follow imports, workspace crates, declared types, fields and generics. The [rust-analyzer audit](../baseline/rust-audit/summary.json) of this repository found no wrong edge and 99.9% of the expected ones. The reference had 53.8% precision and 83.5% recall. On 28 published crates not used for tuning, the first blind runs gave 99.4% and 94.2% precision with 87% and 92% recall. After fixes, precision there was 99.8% or more, but those figures are no longer blind. Crate names are guessed from directories.
+- **Go and Python edges** follow scopes, imports and types. On 12 projects each, go/types confirmed all 41,125 Go edges and pyright all but one of 48,188 Python edges, with 99.7% and 99.5% recall. The reference had 82% and 71% recall with 13% and 23% wrong edges. Three projects stayed unseen until the end and had no wrong edge.
+- **C#, Dart and Swift edges** follow declared and inferred types, inheritance, extensions, overloads and lambdas. [Roslyn](../baseline/dotnet-audit/summary.json), the [Dart analyzer and the Swift compiler](../baseline/dart-audit/summary.json) judged 21 projects: 99.82%, 99.96% and 99.86% precision with 85.0%, 98.6% and 98.2% recall. Before, recall was 14%, 7% and 7%. Half of Polly is missed because its global usings are in `*.props`, `*.targets` and `*.csproj`, which are not tracked. In first runs on unseen projects, three of the four C# ones that finished were below 99% precision (96.8% to 98.95%) and Humanizer did not finish. All were used for fixes afterwards. Indexing took 1.16 to 1.50 times as long on eight small projects.
+- **Java, Kotlin and Scala edges** follow scopes, imports, inherited members, overloads, inferred types and calls between Java and Kotlin. [javac, the Kotlin compiler and scalac](../baseline/jvm-audit/summary.json) judged 19 projects: 99.99%, 99.94% and 99.95% precision with 99.8%, 96.7% and 95.8% recall. Before, recall was 15%, 2% and 15%. First runs on 13 unseen projects had at least 99.6% precision and 87% to 99.9% recall. detekt (92%) and scala-xml (91%) are below 95%: types from third-party libraries, XML literals and implicit views are not followed.
+- **C, C++, Objective-C, PHP and Ruby edges** follow includes, namespaces, declarations and inferred receiver types. Results are kept for [clang](../baseline/clang-audit/summary.json), [PHPStan](../baseline/php-audit/summary.json) and [a Ruby trace](../baseline/ruby-audit/summary.json). On 22 projects at least 99.6% of the edges of each were confirmed. Recall was 88% or more on 20 of them, 86% on thor and 76% on kramdown. In first runs on 12 unseen projects, 11 had over 99% precision and mustache had 98.4%. Objective-C had no unseen project, and the Ruby trace covers only code that the tests run. Indexing took 6% to 34% longer on five of the projects.
+- Framework routes are done for the JavaScript and server frameworks listed in [the extraction checks](../rust/extraction/README.md#frameworks).
+
+### Verified differences
+
+- Rust now follows the declared map value type to `FileWatcher.ingestEventForTests` at [watcher.ts line 995](https://github.com/getfreecg/freeCG/blob/7a008f76316278ae4b0f973dbbb689ee5543e013/src/sync/watcher.ts#L995). The TypeScript compiler confirmed the target.
+- [ArkTS](../baseline/arkts.json) kept a state callback that TypeScript sync lost. In a [name collision](../baseline/ark-collision.json), Rust chose the ArkTS struct while TypeScript chose a Svelte component.
+- [VB.NET](../baseline/vbnet.json) matched all 16 nodes. After changing the declared type, Rust followed `RedBrush.Shade` while TypeScript kept `BlueBrush.Shade`.
+- [Delphi](../baseline/pascal.json) matched fresh graphs across all four states. Rust restored the handler and unit-to-form link after deletion. TypeScript sync lost the latter.
+- [Erlang](../baseline/erlang.json) matched all 30 nodes. Rust rejected one incorrect link from `halk:shade` to `chalk:shade` during an edit.
+- [Nix](../baseline/nix.json) matched all 30 nodes and 29 edges in three fresh graphs. TypeScript sync lost one option link after edit and rollback.
+- The 1,586 omitted edges comprise 1,475 calls and [111 built-in fs imports](../baseline/import-audit.json) that TypeScript links to one unrelated constant.
+- Rust removed 206 incorrect collection links, including [six resets](../baseline/collection-audit/README.md), and 76 callback links while retaining all 3,450 compiler-confirmed exact calls.
+- Of 861 differing declaration positions, 81 share a binding or function value and 158 point to declared implementations.
+
+### Replay coverage
+
+- [Objective-C](../baseline/objc.json) matched 10 nodes and 10 edges through a selector change and rollback. Nullability macros still trigger fallback.
+- [COBOL](../baseline/cobol.json) matched 12 nodes and 11 edges on a program switch and rollback, including paragraph calls and a copybook import.
+- [CFML](../baseline/cfml.json) matched 12 nodes and 13 edges across script edits and rollback, including a call inside SQL.
+- [Solidity](../baseline/solidity.json) matched 17 nodes and 19 edges through a base contract switch and rollback.
+- [TypeScript and Luau](../baseline/recovery.json) cover edits, import precedence, malformed inputs, cache recovery and linked worktrees. Two re-export edits exposed stale targets in TypeScript sync.
+- [JavaScript and JSX](../baseline/js-recovery.json) matched across ten mixed states. [Typed loaders](../baseline/loaders.json) passed edits, restart and rollback.
+- [Python and Go](../baseline/polyglot.json), [Rust and Java](../baseline/jrust.json), [C family](../baseline/cfamily.json) and [eight more languages](../baseline/eight.json) passed scoped replay checks. Python adds two AST-confirmed alias edges per state.
+- [Components](../baseline/components.json), [markup](../baseline/markup.json) and [Delphi forms](../baseline/forms.json) cover templates, edits and rollback.
+- [Single](../baseline/scip.json) and [multiple SCIP artifacts](../baseline/scip-multi.json) passed SQLite, PostgreSQL and offline sync checks. Artifact-only updates parsed zero source files.
+
+### One rule for three tools
+
+- [128 projects in 15 languages](../baseline/accuracy/README.md), judged by compilers. freeCG has the most correct links in every language, 99.6% to 100%, and since 22 December 2026 also finds the most in every language, 90.2% to 99.5%. A second run on another build gave the same figures.
+- With the exact line required, CodeGraph is slightly ahead on correct in PHP (98.53% against 98.06%).
+- **Condition for 1.0, set by the owner on 2026-12-22:** freeCG must beat both tools on correct and on found in every one of these languages. The aim beyond that is 90% or more for both in all of them.
+- On held-out projects alone, three languages are below 90% found: Ruby 89.8%, C++ 88.2% and Kotlin 87.5%. freeCG now misses 36,806 of 1,026,086 links, before 359,202 of 1,025,560. The last step cost up to 0.15 points of correct in Scala, Objective-C, C++ and Rust.
+- **Bytes written per commit.** A commit wrote a whole new index, 242 MB for a one-file commit in TypeORM (3,620 TypeScript files). It is now stored as a difference: 0.1 to 0.2 MB. The first index writes 293 MB, before 411 MB. 39 steps through this repository's history gave the same graph as full builds. Search ranks of symbols changed since the last full index can differ slightly.
+- The new links cost time and space. VS Code grew from 2.11 to 2.74 million links, its database from 2.2 to 2.5 GB, its index time from 292 to 335 s and its peak memory from 12.3 to 15.1 GB, measured once on a busy machine. The faster engine below more than made up for the time and memory.
+- **Smaller index.** Links and unresolved references now name symbols by number and share repeated text. On VS Code the database went from 2,535 to 567 MB, on TypeORM from 122 to 29 MB and on this repository from 97 to 22 MB. A first index writes about a third less and is 24% to 27% faster. Every answer is the same: `two_databases_answer_alike` in [layout.rs](../rust/overlay/tests/layout.rs) compares two databases of one commit. The 95th percentile of search, callers, callees, impact and explore was at most 5% worse and mostly better. Old indexes are rebuilt on first use.
+- This rule counts every use that a compiler reports. The older audits counted the uses that freeCG's extractor reported, so their "found" figures are higher and cannot be compared with these.
+
+### Bugs reported against SpannerCG
+
+Checked on 2026-12-24 with the examples in [its open issues](https://github.com/cloudspannerecosystem/spannercg/issues):
+
+- Not present here, with [tests](../rust/cli/tests/upstream.rs): a same-named function replacing an explicit Python import (36), tests in a root `tests/` folder being skipped (35) and Rust `impl` methods without callers (28).
+- Slow explore on a large repository (25) concerns Spanner. Here, five explore questions on VS Code, with 2.1 million links in local SQLite, took 0.5 to 4.2 s on a busy machine.
+- **Present here too:** calls written inside a Rust macro such as `format!` had no link (29). Fixed since, checked with a call inside `format!`.
+- **Present here too:** functions loaded by name at run time are not linked (37). A name that comes from outside the code cannot be known from the source. A name written in the code, as in `import_module("calc")` or `getattr(calc, "double")`, is linked. For the others, the answer has a one-line note with the nearest such place.
+- Not present here, with a [test](../rust/cli/tests/upstream.rs): calls through an injected service that go to the wrong class (52), also after an edit (51).
+- **Present on the team server:** with a SCIP file, routes lost the link to their handler (53). Fixed, with a [test](../rust/overlay/tests/scip.rs). A local index takes no SCIP file, so it was not affected.
+- Names of repositories that are cut and collide (46): the names of our files come from a hash of the full name. 50 concerns Spanner.
+- 31 and 32 ask for new languages.
+
+### Performance
+
+- The shared syntax walk was faster in [11 of 12 pairs against v21](../baseline/syntax-v22.json) and [6 of 12 against v20](../baseline/syntax-v20-v22.json). The v21 graph and hints were unchanged.
+- See the [extraction notes](../rust/extraction/README.md) for earlier measurements, limitations and reproduction commands.
+
+## Goal 11. Native CLI and MCP
+
+- **Language server.** `freecg lsp` answers definitions, references, symbols and calls in editors, from the index that `freecg mcp` uses ([guide](../rust/cli/README.md#use-it-from-an-editor)). Of 200 random names in TypeORM whose definition tsserver finds in the repository, 102 definitions are correct, 1 is wrong and 97 have no answer. Most of those are properties (54), parameters (24), local variables (12) and type parameters (6). The wrong one is another overload of the right method. Medians on Windows with a finished index, over the requests with an answer: a definition takes 1.2 ms in TypeORM and 2.5 ms in VS Code, references 3.5 ms and 6.6 ms, with 866 ms for the slowest in VS Code. The first index of VS Code took 54 s on a busy machine. Linux and macOS have no file watcher, so each answer there scans the checkout first. That was not measured. Commands: `python baseline/lsp.py time EXE CACHE REPO GLOB` with `packages/typeorm/src/**/*.ts` and `src/vs/**/*.ts`, and `python baseline/lsp.py tsserver EXE CACHE REPO GLOB --node NODE --server tsserver.js`. An [extension for VS Code](../editors/vscode/README.md) starts it, not published yet.
+- **MCP server.** `freecg mcp` serves explore, search, callers, callees, impact, node, files and status. Against the reference on this repository, 36 of 108 answers were identical, including all 12 searches. 54 of the 72 others are explore, whose logic matches on an equal graph. The rest were not examined one by one: the two graphs differ, mostly by wrong edges of the reference.
+- **Explore.** On the reference's own graph, 241 of 241 fixed queries and 1,453 of 1,460 random ones were identical. The other 7 show one more source line, because the shorter product name leaves room under the size limit. A sentence corrected since then is also shorter, so 4 of 58 built-in queries now show one to three extra lines. Median latency there was 47 ms against 148 ms. On the native graph most answers still differ because edges are missing. After uncommitted edits, results with equal scores can come in a different order than after a commit.
+- **Latency.** Warm calls on an unchanged checkout took a median of 1.9 ms, against 2.3 ms for the reference with its file watcher off. Without the native watcher every call rescans the checkout, about 140 ms on this Windows machine. An answer after an edit took about 1.3 s with other builds running.
+- **Freshness.** 80 edits, each followed at once by a query, gave no stale answer. The integration test covers an edit, a merge conflict, a new commit and a linked worktree.
+- **Robustness.** Files with syntax errors keep what could be recovered. Checkouts without a commit, with nested repositories, mid-merge or with CRLF line endings work.
+- **Migration.** `freecg migrate` copies project settings on request. It never changes the old database or agent settings.
+- **Agent plugin.** The marketplaces and [plugin](../plugin/README.md) are named freeCG and run the installed `freecg mcp`. They used to install the upstream npm package.
+- **Packaging.** [The release workflow](../.github/workflows/freecg-release.yml) builds Windows, Linux and macOS archives, installs each into a clean directory with only Git on PATH and publishes on a version tag.
+- **Server mode** lists, searches and reads nodes and calls over the authenticated loopback service. Results matched direct server replies. Denied grants, wrong generations and hostile replies failed without printing a token.
+- **Offline mode** fetched a full graph and a delta, then answered queries without a token after access was revoked. Private checkout edits and rollback passed. These network checks run on Windows only.
+- **Agent sessions.** Two agents answered ten questions about this code through the reference, which gave [106 recorded calls](../baseline/agent-sessions). Replayed, 23 answers were identical. Most others contain different edges. Both agents had reported missing or false callers in the reference. The three cases checked were right natively: callers of `Catalog::search`, callers of `searchNodes` and the impact of `rank`. p95 was 183 and 268 ms, against 845 and 700 ms, with other builds running.
+- **Explore ranking** now follows the subject of a plain question, so its answers differ from the reference on purpose. A query with three or more symbol names keeps the ported ranking. On 51 held-out questions, recall rose from 0.61 to 0.86, against 0.60 for the reference. Six of all 98 questions got worse. [Evaluation](../baseline/explore-eval/README.md). Words that appear in no name, path or comment found nothing until v68.
+- **Follow-up reads.** Agents mostly send explore a list of names, not a question. It now answers such a list with the source of those symbols and says what each gap leaves out. On 12 tuning questions, two rounds each, tool calls fell from 7.4 to 5.5 and cost from $0.32 to $0.22. On five unseen repositories, one run each against an earlier run, file reads fell from 6.0 to 1.2. These samples are small. The answers named slightly fewer of the expected symbols on the tuning questions, 0.78 against 0.82.
+- **First question on VS Code** took 11 to 12 s in a new process and now takes 3.1 s. Later ones take 0.5 to 0.9 s.
+- **Where explore spends its time.** On a busy machine, edge reads were about 10% of a call. Finding candidates took 55%, flow 24%, ranking 5% and text 6%. `baseline/explore_profile.py` repeats this.
+- **What only SpannerCG does** is listed in the [command line guide](../rust/cli/README.md#compared-with-the-typescript-program).
+- **Report.** `freecg report FILE` writes one offline page about a checkout. `freecg dashboard` serves a local page with an overview of all repositories, lists of branches and tags, and search. Checked in a browser and by `rust/cli/tests/dashboard.rs`. With `--server` it also browses the repositories of a team server, checked against the real server by `rust/sync/test.cjs`.
+- **Drills.** Clean install, upgrade, rollback, backup and restore, damaged and killed indexes pass on Windows and Linux, from the published 0.3.0-beta.2 to the published 1.0.0 and back. On Linux the same holds for a team server, with a schema upgrade under load, dump and restore, rollback of a bad publication and token revocation. [Results](../baseline/drills/README.md), [upgrade guide](upgrading.md), [team server guide](team-server.md).
+- **Found by the drills and fixed:** killed builds left files behind, one failed connection ended the server, errors about a damaged cache gave no remedy, old generations could not be deleted, the server logged nothing and the release archive had no SQL files.
+- **Not tested:** upgrades on macOS, a team server on Windows with PostgreSQL over a real network, and any connection between two machines.
+
+## Goal 12. Benchmarks and release
+
+- **CSR** can be switched on with `freecg mcp --traversal csr`. The default stays SQLite. Trial runs gave identical answers in all modes, including a one-file edit and two dirty worktrees. `freecg_status` reports how many reads each backend served. The server has the same switch, `FREECG_TRAVERSAL`. Timings on an idle machine are in the [report](release-candidate.md#csr).
+- **Publishing a real repository** did not work before 2026-12-22. The first attempt with this repository (15,240 symbols, 51,878 links) hit the limit of 60 seconds per statement. The check of each link picked an index that reads a whole generation. Migration 003 reorders the indexes, and it now takes about 9 s.
+- **Team server without PostgreSQL** ([#46](https://github.com/getfreecg/freeCG/issues/46), for 2.0). A directory of SQLite files is the default store, one file for each generation. Clients got equal answers from both stores in 403 comparisons, with a checksum of the whole graph among them. On a PC in use, files gave 1.6 to 2.4 times as many answers per second. Searches at once first waited for the lock of SQLite's memory counter, which is now off. Worse: 20 generations of this repository take 417 MB, in PostgreSQL 0.1 MB more than one. The first result of a search was the same in 83 of 100 on this repository and in 100 of 100 on TypeORM, as the two rank text differently. [How to run it](team-server.md).
+- **Team server for other machines** ([#47](https://github.com/getfreecg/freeCG/issues/47), for 2.0). The server opens an address other than loopback only with a certificate, and `--server HOST:PORT` always checks it before the token is sent. A PostgreSQL database on another machine is only used with checked TLS. 32 clients are served at a time instead of eight, up to 256 by setting, and silent ones no longer hold up others. Two servers on one store, of files or PostgreSQL, gave no wrong answer while generations were published. A [Dockerfile](../rust/server/Dockerfile) is there, an image is not published. What got worse: each program is 1.5 to 1.6 MB larger (server 5.1 to 6.7 MB, `freecg` 110.9 to 112.4 MB, Windows), they have 13 more crates, and a release build takes longer, as TLS brings C and assembly code. A question with a connection of its own has 8% to 27% fewer answers per second with TLS. At 64 clients the 95th percentile is 103 ms, at 8 it is 32 ms ([figures](team-server.md#many-clients-and-tls)).
+- **Publishing costs in proportion to the change** since migration 005. Rows carry the generations that have them, so a commit stores only the rows that differ. On TypeORM a commit of one file writes 2 MB instead of 482 MB, and 20 generations take 108 MB instead of 2.2 GB. Search, node and link queries stay as fast. `rust/postgres/examples/check.rs --generations` compares random publications, rollbacks and deletions with full copies. [Figures](team-server.md#sizing).
+- **Claude, Codex and Mistral with 3.0.** [`docs/agent-tests.md`](agent-tests.md) has ten questions, callers and real changes. Claude costs 30 to 41% less, Mistral 33 to 57% less with its own line. With 3.0.0 Codex saves on finding callers only. From 3.0.1 on it gets shorter answers and costs 9 to 10% less on eight other questions. Real changes with Claude cost 12% less, with as many solved. Open: why Codex gains less ([#173](https://github.com/getfreecg/freeCG/issues/173)).
+- **Agent benchmark of 1.0.** [`baseline/agent-bench`](../baseline/agent-bench/run.py) repeats the published CodeGraph benchmark without a tool and with freeCG, SpannerCG, CodeGraph and Tectum. Results of all 120 runs are in the [report](release-candidate.md#agent-benchmark).
+- **Edits and memory.** Decoded files stay in memory, only changed files are parsed, links are resolved on several threads and only rows that differ are written. No link is carried over from before the edit, except in large Lean projects. 3,840 random edits, commits, branch switches and restarts gave the graph of a fresh index. All 128 scored projects have the same results as before. Medians of three alternating runs on TypeORM (3,620 files) on a busy machine:
+
+  | | Before | After |
+  | --- | --- | --- |
+  | Index | 8.7 s | 2.9 s |
+  | Peak memory of an index | 886 MB | 229 MB |
+  | First answer after an edit | 6.1 s | 0.28 s |
+
+- **Large repositories.** VS Code (21,743 files, 16,868 indexed) takes 53 s and peaks at 3.0 GB, before 335 s and 15.1 GB. An edit takes 2.8 s, the first one in a process 6.4 s, and the server process peaked at 3.0 GB. The cache takes 2 GB of disk: 0.6 GB for the graph and 1.4 GB for parsed files. These are single runs on a busy machine.
+- **Less memory for large indexes.** Parsed files stay in a compact form, links share what they have in common, and call sites are read for one file at a time. The cache of parsed files is about a quarter as large. Of two processes that index one commit at once, one waits for the other. The graphs of 137 projects are unchanged, row by row. Single runs of `baseline/large_project.py measure` on Windows, before and after:
+
+  | | Time | Peak memory | Disk |
+  | --- | --- | --- | --- |
+  | Mathlib (9,428 files) | 22.6 to 10.2 s | 2.03 to 0.99 GB | 0.92 to 0.52 GB |
+  | Invented Lean, 30,000 files, 280 MB | 85 to 35 s | 3.1 to 1.7 GB | 1.97 to 1.14 GB |
+  | Invented Lean, 180 files of about 0.9 MB | 34 to 15 s | 3.5 to 1.7 GB | 1.10 to 0.70 GB |
+
+  With uncommitted edits the parsed files are read once more. The part of their cache that the system maps, at most 2 GB, then counts as memory too: 3.0 GB for the 30,000 files, before 3.2 GB.

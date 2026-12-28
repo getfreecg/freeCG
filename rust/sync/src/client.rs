@@ -322,10 +322,13 @@ pub fn update(root: &Path, repo: &str, action: Update) -> Result<Value> {
     } = action
     else {
         let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-        let previous: i64 =
-            tx.query_row("SELECT previous FROM heads WHERE repo=?", [repo], |r| {
+        let previous: i64 = tx
+            .query_row("SELECT previous FROM heads WHERE repo=?", [repo], |r| {
                 r.get(0)
-            })?;
+            })
+            .optional()?
+            .flatten()
+            .ok_or("there is no earlier graph to go back to")?;
         load(&tx, repo, previous)?;
         verify(&tx, root, previous)?;
         tx.execute(
@@ -508,7 +511,8 @@ mod tests {
         assert!(update(&root, "repo", Update::Rollback).is_err());
         let db = Connection::open(root.join("state.sqlite")).unwrap();
         seed(&db, &root, 1, None);
-        assert!(update(&root, "repo", Update::Rollback).is_err());
+        let refused = update(&root, "repo", Update::Rollback).unwrap_err();
+        assert!(refused.to_string().contains("no earlier graph"));
         assert_eq!(offline(&root, "repo").unwrap().graph.generation, 1);
         seed(&db, &root, 2, Some(1));
         let pinned = offline(&root, "repo").unwrap();

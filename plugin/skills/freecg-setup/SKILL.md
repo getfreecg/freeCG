@@ -53,7 +53,7 @@ freecg index
 freecg hooks install
 ```
 
-This adds a few lines to the Git hooks of that clone and covers all its worktrees. If it reports that another tool manages the hooks, or that a hook is no shell script, it has changed nothing: show the user the message and the line it prints. `freecg hooks remove` undoes it. It needs freeCG 1.2 or later.
+This adds a few lines to the Git hooks of that clone and covers all its worktrees. If it reports that another tool manages the hooks, or that a hook is no shell script, it has changed nothing: show the user the message and the line it prints. `freecg hooks remove` undoes it.
 
 ## Step 5: Restart and verify
 

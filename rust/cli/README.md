@@ -2,7 +2,7 @@
 
 `freecg` indexes a Git checkout into a local SQLite graph and answers questions about it, on the command line, for an agent over MCP or for an editor over LSP. It needs Git on PATH. It does not need Node, a database server or an account.
 
-The [progress tracker](../../PROGRESS.md) lists known differences from SpannerCG, the program that freeCG started from. This guide calls it the reference.
+freeCG started from SpannerCG, which this guide calls the reference. [Differences that were checked](../../docs/port.md#verified-differences)
 
 ## Install
 
@@ -184,7 +184,7 @@ freecg rollback --cache ../freecg-cache --repository NAME
 - `list` returns the repositories and generations your token can see. Server queries need both values.
 - `fetch` downloads a delta when the server has one, otherwise the whole graph. `refresh` forces a whole download.
 - With `--repository` and no server, queries read the fetched graph without a server or token. Adding `--repo` includes that checkout's private changes, which are never sent.
-- `rollback` swaps the last two fetched graphs.
+- `rollback` swaps the last two fetched graphs. It needs two fetches.
 - Fetched data lives in `freecg-sync-v1` inside the cache directory, which must be outside any Git checkout. Dedicate a cache to one server and principal. See the [sync notes](../sync/README.md) for retention and revocation.
 
 Server results omit node `attributes` and edge `metadata`. Server searches accept at most 256 bytes and a limit of 50. The server refuses a call query when the node has more than 256 edges of any kind in that direction, whatever the limit.
