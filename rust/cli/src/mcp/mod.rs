@@ -298,7 +298,7 @@ impl Server {
                 return Ok(note + &tools::names(&root, name, args).unwrap_or(wait));
             }
             let workspace = self.projects.last().ok_or("no open project")?;
-            match tools::run(workspace, name, args, self.room.source, cancel) {
+            match tools::run(workspace, name, args, self.room, cancel) {
                 Err(tools::Failure::Changed) => {}
                 Err(tools::Failure::Message(m)) => return Err(m),
                 Ok(text) => return Ok(note + &tools::fit(text, self.room.whole + 1_000)),

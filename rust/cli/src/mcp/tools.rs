@@ -233,6 +233,8 @@ pub struct Room {
     /// What the client passes on whole. It moves a longer answer to a file or cuts it, which
     /// costs another call.
     pub whole: usize,
+    /// Whether functions that a question names, and those called by the shown code, come first.
+    pub short: bool,
 }
 
 pub fn room(client: &str) -> Room {
@@ -244,14 +246,18 @@ pub fn room(client: &str) -> Room {
         "codex-mcp-client" => (11_000, 25_000),
         _ => (25_000, 25_000),
     };
-    Room { source, whole }
+    Room {
+        source,
+        whole,
+        short: client == "codex-mcp-client",
+    }
 }
 
 pub fn run(
     work: &Workspace,
     name: &str,
     args: &Value,
-    room: usize,
+    room: Room,
     cancel: &AtomicBool,
 ) -> Outcome<String> {
     let c = Context { work, cancel };
@@ -268,7 +274,7 @@ pub fn run(
                 Some((text, Some(symbol))) => {
                     absent += &format!("{text}\n\n");
                     args["query"] = symbol.into();
-                    room = room.min(OWN);
+                    room.source = room.source.min(OWN);
                 }
                 None => args["query"] = query.into(),
             }
@@ -303,7 +309,7 @@ pub fn run(
         "callers" => c.calls(args, true),
         "callees" => c.calls(args, false),
         "impact" => c.impact(args),
-        "node" => c.node(args, room),
+        "node" => c.node(args, room.source),
         "status" => c.status(),
         "files" => Ok(truncate(files::list(work.catalog.files(), args))),
         _ => Err(Failure::Message("Unknown tool".into())),
