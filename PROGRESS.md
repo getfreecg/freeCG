@@ -2,7 +2,7 @@
 
 The current state. [What was built and measured](docs/history.md) has the record, also of what went against freeCG.
 
-**Released:** [3.0.2](https://github.com/getfreecg/freeCG/releases/tag/v3.0.2) on 28 December 2026. [All releases](docs/history.md#releases)
+**Released:** [3.1.0](https://github.com/getfreecg/freeCG/releases/tag/v3.1.0) on 29 December 2026. [All releases](docs/history.md#releases)
 
 | Part | State |
 | --- | --- |
