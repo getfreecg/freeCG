@@ -1,6 +1,6 @@
 {
   "name": "freecg",
-  "version": "3.0.2",
+  "version": "3.1.0",
   "description": "Local code graph for AI agents: verbatim source, call paths and blast radius in one call. No server or account needed.",
   "contextFileName": "FREECG.md",
   "mcpServers": {
