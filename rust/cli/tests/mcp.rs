@@ -1198,3 +1198,38 @@ fn a_question_gets_the_lines_that_answer_it() {
     assert!(mcp.child.wait().unwrap().success());
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn a_comment_tells_which_of_many_namesakes_is_meant() {
+    let root = std::env::temp_dir().join(format!("freecg-meant-{}", std::process::id()));
+    let (repo, cache) = (root.join("main"), root.join("cache"));
+    fs::create_dir_all(&repo).unwrap();
+    fs::create_dir(&cache).unwrap();
+    for i in 0..6 {
+        let text = format!("fn row_key(a: u32) -> u32 {{\n    a + {i}\n}}\n");
+        fs::write(repo.join(format!("part{i}.rs")), text).unwrap();
+    }
+    let meant = "/// Joins the shelf, the parcel and the depot.\n\
+        fn row_key(a: u32) -> u32 {\n    a * 77\n}\n";
+    fs::write(repo.join("meant.rs"), meant).unwrap();
+    // It has more words of the question than the function.
+    let schema = "CREATE TABLE parcel (shelf INT, depot INT, row INT, updated INT);\n";
+    fs::write(repo.join("schema.sql"), schema.repeat(3)).unwrap();
+    for args in [&["init", "-q"][..], &["add", "."]] {
+        assert!(git(&repo, &cache, args));
+    }
+    let name = ["-c", "user.name=t", "-c", "user.email=t@example.com"];
+    let commit = [&name[..], &["commit", "-qm", "one"]].concat();
+    assert!(git(&repo, &cache, &commit));
+
+    let mut mcp = Client::start(&repo, &cache, "direct");
+    let query = "where is the row key made from shelf, parcel and depot";
+    let text = mcp.ok("explore", json!({ "query": query }));
+    let first = text.find("**`meant.rs`**").expect(&text);
+    assert!(text.contains("a * 77"), "{text}");
+    for other in ["**`part0.rs`**", "**`schema.sql`**"] {
+        assert!(text.find(other).is_none_or(|at| first < at), "{text}");
+    }
+    drop(mcp);
+    fs::remove_dir_all(root).unwrap();
+}

@@ -34,7 +34,7 @@ const INSIDE_MIN: f64 = 0.2;
 const MAX_PAIRS: usize = 12;
 const PAIR_SYMBOLS: usize = 4;
 /// If more have it: words of the question that their comment and signature need.
-const EXPLAINED: usize = 3;
+pub const EXPLAINED: usize = 3;
 /// What such a name adds to the score, where the best file has 1.
 const SPELLED: f64 = 0.6;
 /// Entry points in one file.
@@ -125,7 +125,7 @@ fn symbols(query: &str) -> Vec<String> {
 }
 
 /// Names that two words next to each other can spell: `node id` is `node_id` or `nodeId`.
-fn pairs(query: &str) -> Vec<String> {
+pub fn pairs(query: &str) -> Vec<String> {
     let common: HashSet<&str> = COMMON.split_whitespace().collect();
     let mut out = Vec::new();
     // Punctuation ends a phrase.

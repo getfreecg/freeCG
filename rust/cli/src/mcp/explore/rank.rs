@@ -11,6 +11,7 @@ use super::{
         symbols::generated,
         tools::{config, Outcome},
     },
+    context::{pairs, EXPLAINED},
     graph::{callable, Graph, Link, Node, Nodes, Subgraph},
     seeds::Seeds,
     text::{regex, sort, space},
@@ -29,6 +30,8 @@ const DIRECT_MIN: f64 = 0.3;
 const DIRECT_NODES: usize = 3;
 /// The most that links add to the score of a file. The topic gives up to 1.
 const LINKS: f64 = 0.3;
+/// What a symbol that the question spells and explains adds to its file.
+const MEANT: f64 = 0.5;
 /// What a file gets for a symbol that the question names. A detail of the question can have
 /// its name in many files, so it does not always come first.
 const NAMED: f64 = 0.35;
@@ -52,6 +55,8 @@ pub struct Ranked {
     pub entries: HashSet<String>,
     /// Nodes one edge away from an entry.
     pub connected: HashSet<String>,
+    /// Symbols whose name the question spells as words, and explains.
+    pub meant: HashSet<String>,
 }
 
 pub fn low_value(path: &str) -> bool {
@@ -359,10 +364,18 @@ pub fn rank(
     }
     named.extend(rescued);
     if let Some(topic) = topic {
+        let spelled = pairs(query);
+        let meant: Vec<&Node> = (graph.nodes.iter())
+            .filter(|n| graph.roots.contains(&n.id) && spelled.contains(&n.name.to_lowercase()))
+            .filter(|n| topic.explained(n) >= EXPLAINED)
+            .collect();
+        out.meant = meant.iter().map(|n| n.id.clone()).collect();
+        let meant: HashSet<&str> = meant.iter().map(|n| n.file.as_str()).collect();
         // The words lead. The links lift files that the best symbols use.
         let score = |i: &usize| {
             let file = &out.groups[*i].file;
-            topic.score(file) + weight(file) / most.max(f64::MIN_POSITIVE) * LINKS
+            let links = weight(file) / most.max(f64::MIN_POSITIVE) * LINKS;
+            topic.score(file) + links + f64::from(u8::from(meant.contains(&**file))) * MEANT
         };
         // Room is better spent on good files than on more files.
         let floor = order.iter().map(score).fold(0.0, f64::max) * FLOOR;
