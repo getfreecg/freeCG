@@ -190,7 +190,7 @@ freecg rollback --cache ../freecg-cache --repository NAME
 
 Server results omit node `attributes` and edge `metadata`. Server searches accept at most 256 bytes and a limit of 50. The server refuses a call query when the node has more than 256 edges of any kind in that direction, whatever the limit.
 
-`freecg mcp`, `freecg index` and `freecg status` take `--server HOST:PORT` or `--port PORT` with `--repository NAME` too. Then the first index of a checkout [comes from the server](../../docs/team-server.md#agents) if it has one near this commit.
+`freecg mcp`, `freecg index` and `freecg status` take `--server HOST:PORT` or `--port PORT` with `--repository NAME` too. Then the first index of a checkout [comes from the server](../../docs/team-server.md#agents) if it has one near this commit. Outside of any checkout, `freecg mcp` with these options answers [about the published version](../../docs/team-server.md#without-a-clone). That needs a version after 3.1.0.
 
 ## Dashboard
 

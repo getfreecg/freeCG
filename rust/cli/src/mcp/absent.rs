@@ -91,6 +91,9 @@ pub fn take(work: &Workspace, query: &str) -> Outcome<(String, String)> {
     if named.is_empty() {
         return Ok((rest, note));
     }
+    if work.published.is_some() {
+        return Ok((rest, note));
+    }
     let tracked = inventory::tracked(&work.root, named.iter().map(|n| n.path.as_str()));
     let (mut there, mut missing) = (Vec::new(), Vec::new());
     let mut text = false;

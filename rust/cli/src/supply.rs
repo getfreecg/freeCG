@@ -15,8 +15,8 @@ use std::{
 };
 
 pub struct Team {
-    server: Server,
-    repository: String,
+    pub server: Server,
+    pub repository: String,
     said: Mutex<Option<String>>,
 }
 

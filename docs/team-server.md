@@ -106,7 +106,7 @@ Time until the first full answer in a clone that has no index yet, server and cl
 | VS Code, 18,018 files | 41 s | 7.5 s |
 | VS Code with an uncommitted edit | 42 to 43 s | 10 to 14 s |
 
-- It needs a clone of the repository. freeCG asks for the index of the current commit, or else for the published one if at most 5% of the files (or 20 files) differ. The rest is indexed on this machine.
+- This is for an agent that works in a clone of the repository. freeCG asks for the index of the current commit, or else for the published one if at most 5% of the files (or 20 files) differ. The rest is indexed on this machine.
 - **Uncommitted edits and other commits are never sent.** The server learns the name of the repository and the current commit.
 - The parsed files come with it, so the first edit is as fast as with an index of its own. For a repository like VS Code, with 18,000 files, that is about 425 MB on the network, or 34 seconds at 100 Mbit/s. On a slow connection your own index can be faster.
 - The index is checked before use. If there is none that fits, or the server does not answer, freeCG makes its own, as without a server. `freecg_status` says which of the two happened and why.
@@ -115,6 +115,19 @@ Time until the first full answer in a clone that has no index yet, server and cl
 - Server and client need the same version of the graph, so upgrade them together and publish again. Settings of your own in `.git/info/freecg.json` that change what is indexed, or output of the Lean compiler, also lead to an index of its own.
 - The store has to be files. A server with PostgreSQL cannot give whole indexes.
 - The token needs the right to read source, `{"repository": "shop", "source": true}`. The index has no whole source files, but it has their signatures and comments on symbols, the words of each file and how often they occur.
+
+### Without a clone
+
+This needs a version after 3.1.0. With the same settings, an agent that starts in a folder outside of any Git checkout can ask about the published version. That is useful for a repository that it only has to read, such as a library or a service of another team.
+
+- Each answer starts with `Published version of` and the name, so that the agent does not look for the files on its machine.
+- The index is downloaded once per publication and kept in the cache folder. Source is requested file by file, when an answer shows it. It is kept in memory only.
+- A new publication is used after at most a minute, without a restart.
+- If the server does not answer at the start, freeCG uses the index that it kept and says so. Then searches, callers and impact work, but there is no source.
+- A token without the right to read source gets symbols, callers, impact and files. `freecg_explore` and the code in `freecg_node` need the source and say what is missing. Without a whole index, as with PostgreSQL or such a token, questions in plain words also find less.
+- The server gives source of files up to 128 KiB. An answer says where the text of a larger one is missing.
+- An agent that names another path with `projectPath` never gets an answer from the server for it.
+- The order of files can differ from that in a clone, because freeCG does not have the commits here.
 
 ## Publish
 

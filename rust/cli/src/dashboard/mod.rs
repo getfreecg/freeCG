@@ -13,7 +13,7 @@
 //! from the printed address, and the Host header must name this server. The
 //! page itself holds no data. All requests are read-only.
 mod http;
-mod team;
+pub mod team;
 mod views;
 
 use crate::{cache, report, workspace::Workspace};

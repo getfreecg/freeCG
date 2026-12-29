@@ -81,6 +81,16 @@ impl Server {
         })
     }
 
+    /// Tells servers apart on this machine.
+    pub fn address(&self) -> String {
+        format!("{}:{}", self.host, self.port)
+    }
+
+    /// Whether somebody answers there, whatever the token may do.
+    pub fn answers(&self) -> bool {
+        self.connect().is_ok()
+    }
+
     fn connect(&self) -> Result<Stream<ClientConnection>> {
         let addresses: Vec<_> = (self.host.as_str(), self.port).to_socket_addrs()?.collect();
         let each = PATIENCE / addresses.len().max(1) as u32;
