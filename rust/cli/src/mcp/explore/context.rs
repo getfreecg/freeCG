@@ -33,6 +33,8 @@ const INSIDE_MIN: f64 = 0.2;
 /// Pairs of words to look up as one name, and the most symbols such a name may have.
 const MAX_PAIRS: usize = 12;
 const PAIR_SYMBOLS: usize = 4;
+/// If more have it: words of the question that their comment and signature need.
+const EXPLAINED: usize = 3;
 /// What such a name adds to the score, where the best file has 1.
 const SPELLED: f64 = 0.6;
 /// Entry points in one file.
@@ -462,10 +464,19 @@ fn on_topic(
     let kinds = [&TYPES[..], &CALLABLES].concat();
     for pair in pairs.chunks(2) {
         let found = g.catalog.exact(pair, PAIR_SYMBOLS * 4, &kinds, g.cancel)?;
-        if found.len() > PAIR_SYMBOLS {
+        let mut found: Vec<_> = (found.into_iter().map(|(n, _)| n)).collect();
+        if found.len() >= PAIR_SYMBOLS * 4 {
             continue;
         }
-        for (n, _) in found.into_iter().filter(|(n, _)| !g.last(&n.file)) {
+        if found.len() > PAIR_SYMBOLS {
+            // Many have this name. The comment or signature can say which are meant.
+            let best = found.iter().map(|n| topic.explained(n)).max().unwrap_or(0);
+            found.retain(|n| topic.explained(n) == best);
+            if best < EXPLAINED || found.len() > PAIR_SYMBOLS {
+                continue;
+            }
+        }
+        for n in found.into_iter().filter(|n| !g.last(&n.file)) {
             spelled.insert(n.id.clone());
             if seen.insert(n.id.clone()) {
                 pool.push(g.adopt(n));
