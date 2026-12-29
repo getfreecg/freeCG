@@ -191,6 +191,21 @@ impl Snapshot {
         }
     }
 
+    /// The finished index of a commit from elsewhere, as `Supply` gives it, for somebody
+    /// without a clone.
+    pub fn delivered(database: &Path, commit: &str) -> Result<Self> {
+        let files = bootstrap::delivered(database, commit)?;
+        let view = View {
+            repository: commit.into(),
+            generation: 1,
+        };
+        let base = SqliteReader::open(database, view)?;
+        Ok(Self {
+            ids: OnceLock::new(),
+            ..Self::fetched(base, Vec::new(), files)
+        })
+    }
+
     /// Every node ID of this view, in order.
     pub fn ids(&self, cancel: &AtomicBool) -> Result<Vec<Id>> {
         if let Some(ids) = self.ids.get() {

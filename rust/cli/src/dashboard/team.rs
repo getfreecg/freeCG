@@ -18,7 +18,7 @@ use serde_json::{json, Value};
 use std::{path::Path, sync::atomic::AtomicBool};
 
 /// Apart from `freecg fetch`, whose user chooses the generation to keep.
-const CACHE: &str = "freecg-team-v1";
+pub const CACHE: &str = "freecg-team-v1";
 
 pub struct Published {
     pub name: String,
@@ -52,10 +52,30 @@ pub fn split(name: &str) -> (&str, Option<&str>) {
     }
 }
 
+/// Where the source of a published graph is.
+pub struct Remote {
+    pub server: Server,
+    pub name: String,
+    pub generation: u64,
+}
+
+impl Remote {
+    /// Text of a file with this digest.
+    pub fn source(&self, path: &str, expected: &str) -> Result<String, String> {
+        let request = json!({"op": "source", "repository": self.name,
+            "generation": self.generation, "path": path});
+        let reply: Value =
+            client::request(&self.server, request, &mut 0).map_err(|e| e.to_string())?;
+        let text = reply["content"].as_str().ok_or("invalid reply")?;
+        if hash(text.as_bytes()) != expected {
+            return Err("the source is not that of the graph".into());
+        }
+        Ok(notebook::readable(path, text.replace("\r\n", "\n")))
+    }
+}
+
 pub struct Team {
-    server: Server,
-    name: String,
-    generation: u64,
+    pub remote: Remote,
     pub catalog: Catalog,
 }
 
@@ -89,9 +109,11 @@ impl Team {
         let catalog = Catalog::new(snapshot, &root, &AtomicBool::new(false))
             .map_err(|e| format!("fetched graph: {e:?}"))?;
         Ok(Self {
-            server: server.clone(),
-            name: name.into(),
-            generation,
+            remote: Remote {
+                server: server.clone(),
+                name: name.into(),
+                generation,
+            },
             catalog,
         })
     }
@@ -99,12 +121,7 @@ impl Team {
     /// Text of a file, if this token may read source and the server keeps it.
     pub fn source(&self, path: &str) -> Option<String> {
         let expected = self.catalog.snapshot().files.get(path)?;
-        let request = json!({"op": "source", "repository": self.name,
-            "generation": self.generation, "path": path});
-        let reply: Value = client::request(&self.server, request, &mut 0).ok()?;
-        let text = reply["content"].as_str()?;
-        (hash(text.as_bytes()) == *expected)
-            .then(|| notebook::readable(path, text.replace("\r\n", "\n")))
+        self.remote.source(path, expected).ok()
     }
 }
 

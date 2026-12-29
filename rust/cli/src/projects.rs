@@ -228,6 +228,10 @@ impl Projects {
         let team = self.team.clone();
         Opening::start(root, asked, move |stop| match known {
             Some(mut workspace) => workspace.refresh(force, stop).map(|()| workspace),
+            // No checkout: the repository that the user named on the team server.
+            None if path.as_os_str().is_empty() => {
+                Workspace::open_published(&cache, team.ok_or("no team server")?)
+            }
             None => Workspace::open_from(&cache, &path, traversal, team, stop),
         })
     }

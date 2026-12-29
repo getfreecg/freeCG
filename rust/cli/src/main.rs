@@ -24,6 +24,7 @@ mod mcp;
 mod migrate;
 mod progress;
 mod projects;
+mod published;
 mod query;
 mod remote;
 mod report;
@@ -77,6 +78,7 @@ SERVER is one of
   --server PORT                                 this machine
 TEAM is SERVER [--ca FILE] --repository NAME. It gets the first index from there if it
 has one near this commit. Changes of this checkout are added here and never sent.
+Outside of a checkout, mcp answers about the published version of that repository.
 mcp serves an agent over standard input and output. Its --traversal option is
 experimental: csr reads edges from a snapshot in memory, csr-wait builds it first.
 lsp is a language server for editors: definitions, references, symbols and calls.

@@ -300,8 +300,8 @@ pub fn run(
             }
             let text = absent + &text + &made;
             let libraries = match text.contains(explore::NO_DEFINITION) {
-                true => lean_libraries(&work.root),
-                false => String::new(),
+                true if work.published.is_none() => lean_libraries(&work.root),
+                _ => String::new(),
             };
             Ok(text + &libraries + &c.run_time_note(&named))
         }
@@ -918,13 +918,19 @@ impl Context<'_> {
         let mut lines = vec![
             "**freeCG Status**".into(),
             String::new(),
-            format!("**Checkout:** {}", self.work.root.display()),
-            format!("**Commit:** {}", self.work.head),
             format!("**Files indexed:** {}", files.len()),
             format!("**Total nodes:** {}", totals.nodes),
             format!("**Total edges:** {}", totals.edges),
-            format!("**Files changed since commit:** {}", snapshot.changed.len()),
         ];
+        if self.work.published.is_none() {
+            let place = [
+                format!("**Checkout:** {}", self.work.root.display()),
+                format!("**Commit:** {}", self.work.head),
+            ];
+            lines.splice(2..2, place);
+            let changed = snapshot.changed.len();
+            lines.push(format!("**Files changed since commit:** {changed}"));
+        }
         if let Some(origin) = &self.work.origin {
             lines.push(format!("**Team server:** {origin}"));
         }

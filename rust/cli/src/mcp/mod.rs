@@ -289,7 +289,14 @@ impl Server {
         };
         let (root, note) = match freecg_worktrees::discover(&start, &Value::Null) {
             Ok(git) => (git.checkout_root, String::new()),
-            Err(_) => folder::first(&start)?,
+            Err(_) => match folder::first(&start) {
+                Ok(found) => found,
+                // Not for a path that the agent named.
+                Err(_) if self.projects.team.is_some() && args["projectPath"].is_null() => {
+                    (PathBuf::new(), String::new())
+                }
+                Err(why) => return Err(why),
+            },
         };
         // A file saved during the call would mix two states. Start over then.
         for again in [false, true, true] {
@@ -299,9 +306,19 @@ impl Server {
             }
             let workspace = self.projects.last().ok_or("no open project")?;
             match tools::run(workspace, name, args, self.room, cancel) {
-                Err(tools::Failure::Changed) => {}
+                Err(tools::Failure::Changed) => {
+                    if let Some(published) = &workspace.published {
+                        return Err(published.trouble());
+                    }
+                }
                 Err(tools::Failure::Message(m)) => return Err(m),
-                Ok(text) => return Ok(note + &tools::fit(text, self.room.whole + 1_000)),
+                Ok(text) => {
+                    let text = tools::fit(text, self.room.whole + 1_000);
+                    return Ok(match &workspace.published {
+                        Some(published) => published.say(&text),
+                        None => note + &text,
+                    });
+                }
             }
         }
         Err("files kept changing while they were read. Try again".into())

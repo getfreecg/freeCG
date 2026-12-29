@@ -7,7 +7,7 @@
 //! One local checkout, kept current between queries.
 #[cfg(windows)]
 use crate::watch::Watch;
-use crate::{cache, supply::Team};
+use crate::{cache, published::Published, supply::Team};
 use freecg_contracts::{log::note, phase, Error};
 use freecg_extraction::notebook;
 use freecg_overlay::{
@@ -60,7 +60,10 @@ pub struct Workspace {
     /// Whether the index came from the team server, or why not. None if one was here.
     pub origin: Option<String>,
     traversal: Traversal,
-    checkout: Checkout,
+    /// None for a repository of the team server.
+    checkout: Option<Checkout>,
+    pub published: Option<Published>,
+    /// Empty without a checkout.
     pub root: PathBuf,
     pub head: String,
     /// Files parsed to build the committed baseline. Zero when it was reused.
@@ -291,7 +294,8 @@ impl Workspace {
             origin: team.as_ref().and_then(|team| team.said()),
             team,
             traversal,
-            checkout,
+            checkout: Some(checkout),
+            published: None,
             head: git.head,
             root: git.checkout_root,
             base_parsed,
@@ -304,19 +308,53 @@ impl Workspace {
         .inspect(|_| note("project is open", &[]))
     }
 
+    /// A repository of the team server, without a checkout.
+    pub fn open_published(cache: &Path, team: Arc<Team>) -> Result<Self, String> {
+        let (published, catalog) = Published::open(cache, &team)?;
+        Ok(Self {
+            cache: cache.into(),
+            origin: Some(published.title()),
+            team: Some(team),
+            traversal: Traversal::Direct,
+            checkout: None,
+            published: Some(published),
+            head: String::new(),
+            root: PathBuf::new(),
+            base_parsed: 0,
+            catalog,
+            project: Project::default(),
+            history: Mutex::default(),
+            #[cfg(windows)]
+            watch: None,
+        })
+    }
+
     /// Give back what only makes the next edit faster.
     pub fn rest(&mut self) {
-        let _ = self.checkout.rest();
+        if let Some(checkout) = &mut self.checkout {
+            let _ = checkout.rest();
+        }
     }
 
     /// The process ends now. Leave its memory to the system, which frees it at once.
     pub fn leave(&self) {
-        self.checkout.leave();
+        if let Some(checkout) = &self.checkout {
+            checkout.leave();
+        }
     }
 
     /// Bring the view up to date with the files on disk and with HEAD. `force`
     /// scans even if the file watcher saw no change.
     pub fn refresh(&mut self, force: bool, cancel: &AtomicBool) -> Result<(), String> {
+        if let (Some(published), Some(team)) = (&mut self.published, &self.team) {
+            // If the new one cannot be fetched, the old one still answers.
+            if published.outdated(team) {
+                if let Ok(new) = Self::open_published(&self.cache, team.clone()) {
+                    *self = new;
+                }
+            }
+            return Ok(());
+        }
         if Project::load(&self.root) != self.project {
             note("settings changed", &[]);
             return self.reopen(cancel);
@@ -348,7 +386,10 @@ impl Workspace {
     }
 
     fn scan(&mut self, cancel: &AtomicBool) -> Result<(), String> {
-        let changed = match self.checkout.refresh(self.catalog.snapshot(), cancel) {
+        let Some(checkout) = &mut self.checkout else {
+            return Ok(());
+        };
+        let changed = match checkout.refresh(self.catalog.snapshot(), cancel) {
             Ok(None) => return Ok(()),
             Ok(Some(snapshot)) => Ok(Some(snapshot)),
             // An editor saved a file during the scan.
@@ -371,8 +412,8 @@ impl Workspace {
             // HEAD moved. Usually the open baseline still serves.
             Err(Error::WrongView) => {
                 note("the commit or a build changed", &[]);
-                if self.checkout.follow(cancel).unwrap_or(false) {
-                    self.head = self.checkout.head().into();
+                if checkout.follow(cancel).unwrap_or(false) {
+                    self.head = checkout.head().into();
                     let catalog = self.current(cancel)?;
                     return self.show(catalog, cancel);
                 }
@@ -384,7 +425,8 @@ impl Workspace {
 
     fn current(&self, cancel: &AtomicBool) -> Result<Option<Catalog>, String> {
         let view = (&*self.cache, &*self.root, &self.project);
-        current(&self.checkout, view, true, cancel)
+        let checkout = self.checkout.as_ref().ok_or("no checkout")?;
+        current(checkout, view, true, cancel)
     }
 
     /// Take over a view. Without one the checkout is opened again.
@@ -406,9 +448,11 @@ impl Workspace {
     }
 
     fn run_time_names(&self, cancel: &AtomicBool) -> Vec<RunTimeName> {
-        let found = self
-            .checkout
-            .run_time_names(self.catalog.snapshot(), cancel);
+        let found = (self.checkout.as_ref()).and_then(|checkout| {
+            checkout
+                .run_time_names(self.catalog.snapshot(), cancel)
+                .ok()
+        });
         found.unwrap_or_default()
     }
 
@@ -459,6 +503,7 @@ impl Workspace {
 
     /// The commits up to the current one, read once.
     pub fn history(&self) -> Option<Arc<History>> {
+        self.checkout.as_ref()?;
         let mut known = self.history.lock().ok()?;
         if known.as_ref().is_none_or(|(head, _)| *head != self.head) {
             // Without them an answer is worse, but still an answer.
@@ -472,6 +517,9 @@ impl Workspace {
     /// made. Line endings are normalized to LF.
     pub fn source(&self, path: &str) -> Option<String> {
         let expected = self.catalog.snapshot().files.get(path)?;
+        if let Some(published) = &self.published {
+            return published.source(path, expected);
+        }
         let raw = fs::read(self.root.join(path)).ok()?;
         let bytes = inventory::matching(raw, expected)?;
         let text = String::from_utf8_lossy(&bytes).replace("\r\n", "\n");
