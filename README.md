@@ -42,16 +42,10 @@ Antigravity (not tried yet):
 agy plugin install https://github.com/getfreecg/freeCG/tree/main/plugin
 ```
 
-Mistral Vibe, in `~/.vibe/config.toml`. It also needs [one line in your instructions file](docs/agents.md#mistral-vibe), or it hardly uses freeCG:
+Mistral Vibe, once on each machine, from 3.1.0 on ([what it changes](docs/agents.md#mistral-vibe)):
 
-```toml
-[[mcp_servers]]
-name = "freecg"
-transport = "stdio"
-command = "freecg"
-args = ["mcp"]
-startup_timeout_sec = 30
-tool_timeout_sec = 300
+```sh
+freecg setup vibe
 ```
 
 Cursor (`~/.cursor/mcp.json`), Gemini CLI (`~/.gemini/settings.json`) and many others:

@@ -39,7 +39,7 @@ Claude Code, Codex, Gemini CLI and Antigravity can install the [plugin](../plugi
 | --- | --- | --- |
 | Claude Code | `claude mcp add --scope user freecg -- freecg mcp` | Used |
 | Codex | `codex mcp add freecg -- freecg mcp`, or [TOML](#codex) in `~/.codex/config.toml` | Used, with the TOML entry |
-| Mistral Vibe | `freecg setup vibe` after 3.0.2, or [by hand](#mistral-vibe) | Used |
+| Mistral Vibe | `freecg setup vibe` from 3.1.0 on, or [by hand](#mistral-vibe) | Used |
 | Cursor | [JSON](#cursor-and-gemini-cli) in `~/.cursor/mcp.json` | Not tried. Its page about MCP is gone |
 | Gemini CLI | [JSON](#cursor-and-gemini-cli) in `~/.gemini/settings.json` | From its [documentation](https://geminicli.com/docs/reference/configuration/) |
 | VS Code with Copilot | [JSON](#vs-code) in `~/.copilot/mcp-config.json` or `.mcp.json` | From its [documentation](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) |
@@ -62,7 +62,7 @@ Indexing starts when your agent starts the server, not at its first question. If
 
 ### Mistral Vibe
 
-Run this once on each machine, then restart Vibe. It comes with the first version after 3.0.2:
+Run this once on each machine, then restart Vibe. It needs freeCG 3.1.0 or newer:
 
 ```sh
 freecg setup vibe
