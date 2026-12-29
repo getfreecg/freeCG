@@ -37,7 +37,7 @@ pub fn run(action: &str, cache: Option<PathBuf>, repo: &Path) -> Result<Value, S
         "install" => change(repo, Some(&line(cache.as_deref())?)),
         "remove" => change(repo, None),
         "run" => start(cache.as_deref(), repo).map(|()| Value::Null),
-        "work" => work(&crate::own(cache)?, repo).map(|()| Value::Null),
+        "work" => work(&crate::own_for(cache, Some(repo))?, repo).map(|()| Value::Null),
         _ => Err(crate::USAGE.into()),
     }
 }

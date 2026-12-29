@@ -7,8 +7,9 @@
 //! Hooks that index after a Git operation, beside a hook that was there before.
 use std::{
     fs,
+    io::{BufRead, BufReader, Write},
     path::{Path, PathBuf},
-    process::{Command, Output},
+    process::{Command, Output, Stdio},
     thread,
     time::{Duration, Instant},
 };
@@ -153,4 +154,76 @@ fn hooks_of_another_tool_stay_as_they_are() {
     fs::write(p.hook("post-merge"), "#!/usr/bin/env python\n").unwrap();
     assert!(!p.freecg(&["hooks", "install"]).status.success());
     assert!(!p.hook("post-commit").exists());
+}
+
+#[test]
+fn a_command_by_hand_uses_the_index_of_the_agent() {
+    let p = Project::new("agent");
+    let users = p.base.join("users");
+    fs::create_dir(&users).unwrap();
+    let run = |args: &[&str]| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_freecg"));
+        command.current_dir(&p.repo).args(args);
+        command
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env_remove("FREECG_CACHE");
+        for name in ["HOME", "LOCALAPPDATA", "XDG_CACHE_HOME"] {
+            command.env(name, &users);
+        }
+        command
+    };
+    let agent = |args: &[&str]| {
+        let mut child = run(args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut input = child.stdin.take().unwrap();
+        let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+        for text in [
+            r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}"#,
+            r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"freecg_status","arguments":{}}}"#,
+        ] {
+            writeln!(input, "{text}").unwrap();
+            lines.next().unwrap().unwrap();
+        }
+        drop(input);
+        assert!(child.wait().unwrap().success());
+    };
+    // The end of the path that `status` names.
+    let used = |args: &[&str]| {
+        let out = run(args).output().unwrap();
+        let text = String::from_utf8(out.stdout).unwrap();
+        assert!(out.status.success(), "{args:?} {:?}", out.stderr);
+        ["cache", "users", "other"]
+            .into_iter()
+            .find(|name| {
+                let end = text.split("\"cache\":\"").nth(1).unwrap();
+                let path = end.split('"').next().unwrap();
+                path.contains(&format!("-{}", std::process::id())) && path.contains(name)
+            })
+            .unwrap()
+    };
+    let cache = p.cache.to_str().unwrap();
+    let local = users.join("freecg/freecg-local-v1");
+
+    agent(&["mcp", "--cache", cache]);
+    assert_eq!(used(&["status"]), "cache");
+    assert!(!local.exists(), "a second index");
+    // A folder that the user names comes first.
+    let other = p.base.join("other");
+    fs::create_dir(&other).unwrap();
+    assert_eq!(
+        used(&["status", "--cache", other.to_str().unwrap()]),
+        "other"
+    );
+    assert_eq!(used(&["status"]), "cache");
+    // The agent went back to the default.
+    agent(&["mcp"]);
+    assert!(local.exists());
+    assert_eq!(used(&["status"]), "users");
+    // Its folder is gone.
+    agent(&["mcp", "--cache", cache]);
+    fs::remove_dir_all(&p.cache).unwrap();
+    assert_eq!(used(&["status"]), "users");
 }
