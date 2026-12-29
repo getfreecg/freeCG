@@ -205,7 +205,11 @@ fn a_command_by_hand_uses_the_index_of_the_agent() {
             .unwrap()
     };
     let cache = p.cache.to_str().unwrap();
-    let local = users.join("freecg/freecg-local-v1");
+    let own = match cfg!(target_os = "macos") {
+        true => users.join("Library/Caches"),
+        false => users.clone(),
+    };
+    let local = own.join("freecg/freecg-local-v1");
 
     agent(&["mcp", "--cache", cache]);
     assert_eq!(used(&["status"]), "cache");
