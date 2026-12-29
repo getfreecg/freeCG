@@ -122,7 +122,7 @@ freecg hooks install
 After that, a commit, a switch of branch, a merge, a pull or a rebase starts an index in the background, so that it can be ready before the first question. This is off unless you run the command, once for a clone and all its worktrees.
 
 - Git does not wait for it. It runs at low priority, two seconds after the last operation, one checkout at a time.
-- It only acts on a clone that was indexed before with the same cache.
+- It only acts on a clone that was indexed before. It uses the same folder as your agent.
 - Hooks that are already there keep working. freeCG adds a few marked lines at the top of a shell script, and `freecg hooks remove` takes out only those. If `core.hooksPath` is set, for example by Husky, or a hook is no shell script, it changes nothing and prints the line to add.
 - Edits without a Git operation are still picked up by the next question.
 
@@ -148,7 +148,7 @@ To keep settings out of the repository, put them in `.git/info/freecg.json` of t
 freecg log
 ```
 
-prints it. Pass the same `--cache` as the MCP server does, if it has one. Each line has the time, the process, its memory now and at most since the line before, how much it has read from the disk, and the step, such as `all files are needed` with the reason. On macOS the memory and the reads are 0.
+prints it. Run it in the project, so that it finds the folder of your agent, or pass the same `--cache` as the MCP server does. Each line has the time, the process, its memory now and at most since the line before, how much it has read from the disk, and the step, such as `all files are needed` with the reason. On macOS the memory and the reads are 0.
 
 A line can only hold fixed words of freeCG and numbers. No code, names, paths or questions get in, so you can add it to an issue. The files are `activity.log` and `activity-old.log` in `freecg-log-v1` of the cache, together at most about 8 MB. Nothing is sent anywhere.
 

@@ -218,6 +218,12 @@ impl Committed {
 }
 
 impl Workspace {
+    /// The cache directory as a person writes it.
+    pub fn cache(&self) -> String {
+        let shown = self.cache.display().to_string();
+        shown.trim_start_matches(r"\\?\").into()
+    }
+
     /// Index the checkout containing `repo`, reusing the committed baseline of
     /// any linked worktree at the same commit.
     pub fn open(

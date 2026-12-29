@@ -32,6 +32,8 @@ impl Client {
             .args(["--traversal", traversal])
             .env("GIT_CONFIG_NOSYSTEM", "1")
             .env("HOME", cache)
+            .env("LOCALAPPDATA", cache)
+            .env("XDG_CACHE_HOME", cache)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -90,6 +92,8 @@ fn git(repo: &Path, cache: &Path, args: &[&str]) -> bool {
         .args(args)
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .env("HOME", cache)
+        .env("LOCALAPPDATA", cache)
+        .env("XDG_CACHE_HOME", cache)
         .output()
         .unwrap()
         .status

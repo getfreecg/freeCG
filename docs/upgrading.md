@@ -43,12 +43,13 @@ It holds names, signatures and comments from your source, and from 2.3.0 on in p
 
 To use another folder, set the environment variable `FREECG_CACHE` to its full path, or pass `--cache DIR` to one command. The folder has to exist and to be outside of the checkout. Windows and WSL each have their own.
 
-Your agent and the commands you type share an index only if they use the same folder. So set the variable for both, or pass the same `--cache` to both. If you change neither, they share the default folder.
+A command that you type uses the index of your agent, also if its server has a `--cache` of its own: the server notes its folder for each clone. This needs a version after 3.1.0. With an older one, set the variable for both or pass the same `--cache` to both. `--cache` and the variable win over the note. `freecg status` names the folder in use as `cache`. The dashboard and the server for editors do not look at the note.
 
 | Below it | Holds |
 | --- | --- |
 | `freecg-local-v1` | Indexes of your checkouts. freeCG builds them again when needed |
 | `freecg-log-v1` | What freeCG did, if a project [asks for it](../rust/cli/README.md#find-out-why-freecg-is-slow-or-large). It has no code or names |
+| `freecg-agents-v1` | Only in the default folder: which other folder the agent of a clone uses |
 | `freecg-repositories-v1` | The repository list of the dashboard |
 | `freecg-team-v1` | Graphs that the dashboard fetched from a team server |
 | `freecg-sync-v1` | Graphs from `freecg fetch`. Offline use depends on them |

@@ -92,8 +92,9 @@ hooks install lets Git start an index after a commit, switch, merge or rebase, i
 the background and only for a clone that was indexed before.
 setup vibe adds freeCG to the settings and instructions of Mistral Vibe for this user.
 migrate shows how to move a checkout from spannercg. --write creates freecg.json.
-Local commands index current changes. Without --cache they use the directory
-in FREECG_CACHE, or else the per-user cache directory.
+Local commands index current changes. Without --cache they use the directory in
+FREECG_CACHE, or that of your agent if it has indexed this project, or else the
+per-user cache directory.
 A cache directory must be private, exist already and lie outside the checkout.
 With a fetched graph, --repo adds that checkout's private changes.
 The token of a server is read from FREECG_TOKEN. Its certificate has to be valid for
@@ -158,6 +159,17 @@ fn own(cache: Option<PathBuf>) -> Result<PathBuf, String> {
     match cache::chosen(cache)? {
         Some(cache) => existing(cache),
         None => cache::default(),
+    }
+}
+
+/// The cache for a command by hand: that of the agent, if it has an index of this checkout.
+fn own_for(cache: Option<PathBuf>, repo: Option<&Path>) -> Result<PathBuf, String> {
+    match cache::chosen(cache)? {
+        Some(cache) => existing(cache),
+        None => {
+            let default = cache::default()?;
+            Ok(cache::of_agent(&default, repo.unwrap_or(Path::new("."))).unwrap_or(default))
+        }
     }
 }
 
@@ -229,7 +241,7 @@ fn answer(
 ) -> Result<Value, String> {
     let snap = work.catalog.snapshot();
     if matches!(command, "index" | "status") {
-        let mut out = json!({"nodes":work.catalog.totals().map_err(|e| format!("{e:?}"))?.nodes,"baseParsed":work.base_parsed,"overlayParsed":snap.parsed,"changed":snap.changed,"degraded":snap.degraded,"project":{"file":work.project.source,"warnings":work.project.warnings},"volatile":snap.volatile,"reused":snap.reused});
+        let mut out = json!({"nodes":work.catalog.totals().map_err(|e| format!("{e:?}"))?.nodes,"baseParsed":work.base_parsed,"overlayParsed":snap.parsed,"changed":snap.changed,"degraded":snap.degraded,"project":{"file":work.project.source,"warnings":work.project.warnings},"volatile":snap.volatile,"reused":snap.reused,"cache":work.cache()});
         if let Some(origin) = &work.origin {
             out["teamServer"] = json!(origin);
         }
@@ -402,15 +414,21 @@ fn run() -> Result<Value, String> {
         }
         ("index" | "status", None, cache, repo, repository, server, None) => {
             let team = team(server, repository)?;
-            local(command, "", own(cache)?, repo, limit, team)
+            let cache = own_for(cache, repo.as_deref())?;
+            local(command, "", cache, repo, limit, team)
         }
         ("log", None, cache, None, None, None, None) => {
-            show_log(&own(cache)?).map(|()| Value::Null)
+            show_log(&own_for(cache, None)?).map(|()| Value::Null)
         }
         ("report", Some(file), cache, repo, None, None, None) => {
             let cancel = AtomicBool::new(false);
             let repo = repo.unwrap_or_else(|| ".".into());
-            let work = Workspace::open(&own(cache)?, &repo, Traversal::Direct, &cancel)?;
+            let work = Workspace::open(
+                &own_for(cache, Some(&repo))?,
+                &repo,
+                Traversal::Direct,
+                &cancel,
+            )?;
             report::write(&work, Path::new(&file), &cancel)?;
             Ok(json!({ "report": file }))
         }
@@ -445,7 +463,8 @@ fn run() -> Result<Value, String> {
                 .map_err(|e| format!("rollback: {e}"))
         }
         (_, Some(argument), cache, repo, None, None, None) => {
-            local(command, &argument, own(cache)?, repo, limit, None)
+            let cache = own_for(cache, repo.as_deref())?;
+            local(command, &argument, cache, repo, limit, None)
         }
         (_, Some(argument), None, None, Some(repository), Some(server), Some(generation)) => {
             remote::run(

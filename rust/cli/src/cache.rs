@@ -17,6 +17,8 @@ use std::{
 };
 
 const REPOSITORIES: &str = "freecg-repositories-v1";
+/// Below the default cache: for each clone, the other cache that its agent uses.
+const AGENTS: &str = "freecg-agents-v1";
 
 /// The directory of the option, or the one that the user chose for all programs.
 pub fn chosen(option: Option<PathBuf>) -> Result<Option<PathBuf>, String> {
@@ -146,6 +148,47 @@ pub fn remember(cache: &Path, git: &GitIdentity) {
         let note = json!({"clone": git.key.clone, "checkout": git.checkout_root});
         let _ = fs::write(file, note.to_string());
     }
+    if env::args_os()
+        .nth(1)
+        .is_some_and(|command| command == "mcp")
+    {
+        if let Ok(default) = default() {
+            agent_uses(&default, cache, &git.key.clone);
+        }
+    }
+}
+
+/// Note the cache of an agent, so that a command by hand finds the same index.
+fn agent_uses(default: &Path, cache: &Path, clone: &str) {
+    let name = format!("{}.json", extraction_key(&json!(clone)));
+    if cache == default {
+        let _ = fs::remove_file(default.join(AGENTS).join(name));
+        return;
+    }
+    let (Ok(dir), Some(path)) = (child(default, AGENTS, true), cache.to_str()) else {
+        return;
+    };
+    let file = dir.join(name);
+    if note(&file).is_some_and(|old| old["cache"] == path) {
+        return;
+    }
+    // Notes about folders that are gone, for example of a test, are of no use.
+    for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
+        let old = note(&entry.path()).and_then(|n| n["cache"].as_str().map(PathBuf::from));
+        if old.is_some_and(|cache| !cache.is_dir()) {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
+    let _ = fs::write(file, json!({"clone": clone, "cache": path}).to_string());
+}
+
+/// The cache in which an agent keeps the index of this checkout, if it is not the default.
+pub fn of_agent(default: &Path, repo: &Path) -> Option<PathBuf> {
+    let git = discover(repo, &Value::Null).ok()?;
+    let name = format!("{}.json", extraction_key(&json!(git.key.clone)));
+    let note = note(&default.join(AGENTS).join(name))?;
+    let cache = existing(note["cache"].as_str()?.into()).ok()?;
+    known(&cache, &git).then_some(cache)
 }
 
 /// Seconds between notes about edits. A new commit is noted at once.
