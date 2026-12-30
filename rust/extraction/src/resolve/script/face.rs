@@ -206,7 +206,7 @@ pub fn face(doc: &Doc, plain: bool) -> Option<Value> {
         "java" | "kotlin" | "scala" => jvm = crate::resolve::java::face::face(&doc.jvm())?,
         "go" => go = crate::resolve::go::face::face(&file["go"])?,
         "rust" => rust = crate::resolve::rustlang::face::face(&file["rust"])?,
-        "c" | "cpp" => cc = crate::resolve::ccpp::face::face(&file["cc"])?,
+        "c" | "cpp" => cc = crate::resolve::ccpp::face::face(&file["cc"], doc.rows())?,
         "csharp" | "dart" | "swift" | "vbnet" => {
             nominal = crate::resolve::csharp::nominal::face::face(
                 &file["nominal"],

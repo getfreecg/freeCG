@@ -70,7 +70,7 @@ const APART: [&str; 3] = ["uses", "edges", "jvm"];
 /// Facts that the checker of scripts reads where they lie. They are stored after `APART`.
 const SCRIPT: &str = "script";
 /// The same for tables of expressions, which can be most of a file: the facts and their key.
-const ROWS: [(&str, &str); 1] = [("nominal", "rows")];
+const ROWS: [(&str, &str); 2] = [("nominal", "rows"), ("cc", "exprs")];
 
 /// In a project of so many files, each file keeps up to so many bytes of them once
 /// read. The next edit then takes about 5% less time.

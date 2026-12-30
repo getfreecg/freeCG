@@ -17,7 +17,9 @@
 use super::super::{nodes, ranked, Files, Hit, Names, Resolver};
 use crate::files::Doc;
 use crate::parallel;
-use crate::value::{flat::Cell as Item, Value};
+use crate::value::flat::{cells, Cell as Item};
+pub(in crate::resolve) use crate::value::flat::{number, text};
+use crate::value::Value;
 use std::cell::{Cell, RefCell};
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
@@ -270,42 +272,6 @@ fn head(row: Item<'_>) -> usize {
 
 pub(in crate::resolve) fn rows(value: &Value) -> impl Iterator<Item = &Value> {
     value.as_array().into_iter().flatten()
-}
-
-fn cells(cell: Item<'_>) -> impl DoubleEndedIterator<Item = Item<'_>> + ExactSizeIterator + Clone {
-    cell.list().iter()
-}
-
-/// Something in a declaration or in a row.
-pub(in crate::resolve) trait Fact<'a> {
-    fn number(self) -> Option<u64>;
-    fn text(self) -> Option<&'a str>;
-}
-
-impl<'a> Fact<'a> for &'a Value {
-    fn number(self) -> Option<u64> {
-        self.as_u64()
-    }
-    fn text(self) -> Option<&'a str> {
-        self.as_str()
-    }
-}
-
-impl<'a> Fact<'a> for Item<'a> {
-    fn number(self) -> Option<u64> {
-        self.as_u64()
-    }
-    fn text(self) -> Option<&'a str> {
-        self.as_str()
-    }
-}
-
-pub(in crate::resolve) fn number<'a>(value: impl Fact<'a>) -> usize {
-    value.number().unwrap_or_default() as usize
-}
-
-pub(in crate::resolve) fn text<'a>(value: impl Fact<'a>) -> &'a str {
-    value.text().unwrap_or_default()
 }
 
 pub(in crate::resolve) fn is_type(kind: &str) -> bool {

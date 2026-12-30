@@ -362,6 +362,45 @@ impl<'a> Cell<'a> {
     }
 }
 
+/// The items of a list, or none.
+pub fn cells(
+    cell: Cell<'_>,
+) -> impl DoubleEndedIterator<Item = Cell<'_>> + ExactSizeIterator + Clone {
+    cell.list().iter()
+}
+
+/// A number or text of a file's facts, in either form.
+pub trait Fact<'a> {
+    fn number(self) -> Option<u64>;
+    fn text(self) -> Option<&'a str>;
+}
+
+impl<'a> Fact<'a> for &'a Value {
+    fn number(self) -> Option<u64> {
+        self.as_u64()
+    }
+    fn text(self) -> Option<&'a str> {
+        self.as_str()
+    }
+}
+
+impl<'a> Fact<'a> for Cell<'a> {
+    fn number(self) -> Option<u64> {
+        self.as_u64()
+    }
+    fn text(self) -> Option<&'a str> {
+        self.as_str()
+    }
+}
+
+pub fn number<'a>(value: impl Fact<'a>) -> usize {
+    value.number().unwrap_or_default() as usize
+}
+
+pub fn text<'a>(value: impl Fact<'a>) -> &'a str {
+    value.text().unwrap_or_default()
+}
+
 impl PartialEq for Cell<'_> {
     fn eq(&self, other: &Self) -> bool {
         match (self.as_str(), other.as_str()) {
