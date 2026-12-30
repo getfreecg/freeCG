@@ -118,7 +118,7 @@ Time until the first full answer in a clone that has no index yet, server and cl
 
 ### Without a clone
 
-This needs a version after 3.1.0. With the same settings, an agent that starts in a folder outside of any Git checkout can ask about the published version. That is useful for a repository that it only has to read, such as a library or a service of another team.
+This needs 3.2.0 or later. With the same settings, an agent that starts in a folder outside of any Git checkout can ask about the published version. That is useful for a repository that it only has to read, such as a library or a service of another team.
 
 - Each answer starts with `Published version of` and the name, so that the agent does not look for the files on its machine.
 - The index is downloaded once per publication and kept in the cache folder. Source is requested file by file, when an answer shows it. It is kept in memory only.

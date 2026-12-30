@@ -42,7 +42,7 @@ The record behind the [progress tracker](../PROGRESS.md), by topic: what changed
 
 ## The first index and memory
 
-- **Memory of large projects in Java, C# and C, after 3.1.0** ([#91](https://github.com/getfreecg/freeCG/issues/91)). While all files are linked, the largest part of the memory held what each file says about its expressions, as trees of values. Java, Kotlin and Scala now keep that in a temporary file and decode it into small rows. C, C++, C#, Dart, Swift and VB.NET read it in place in its compact form, as TypeScript already did. 3.1.0 against this change, one run each, 6 threads at idle priority of a Windows PC in use (`large_project.py measure`):
+- **Memory of large projects in Java, C# and C, 3.2.0** ([#91](https://github.com/getfreecg/freeCG/issues/91)). While all files are linked, the largest part of the memory held what each file says about its expressions, as trees of values. Java, Kotlin and Scala now keep that in a temporary file and decode it into small rows. C, C++, C#, Dart, Swift and VB.NET read it in place in its compact form, as TypeScript already did. 3.1.0 against this change, one run each, 6 threads at idle priority of a Windows PC in use (`large_project.py measure`):
 
   | | Files | Peak memory | Time |
   | --- | ---: | ---: | ---: |
