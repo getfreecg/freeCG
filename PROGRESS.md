@@ -17,7 +17,7 @@ The current state. [What was built and measured](docs/history.md) has the record
 
 ## Open
 
-- Codex with Astra gains little when the code is spread over several files ([#173](https://github.com/getfreecg/freeCG/issues/173)).
+- Codex saves less than Claude and Mistral, because it reads little on its own ([why](docs/history.md#codex-and-mistral-vibe)).
 - Memory of a first index still grows with the project, 8.2 GB for the Linux kernel, in C ([what was tried](docs/history.md#the-first-index-and-memory)).
 - Faster search inside of `explore`, and search by meaning. In a test the second found at most 5 points more of the expected files.
 - Edits in Ruby, Lua and Objective-C still link all files of a large project.
