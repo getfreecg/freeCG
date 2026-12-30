@@ -595,6 +595,17 @@ impl Topic {
             })
             .sum()
     }
+
+    /// How many words of the question the comment and the signature of a symbol have, next
+    /// to those in its name.
+    pub fn explained(&self, n: &Symbol) -> usize {
+        let name = stems_of(&n.name);
+        let texts = [&n.detail.docstring, &n.detail.signature];
+        let own: Vec<_> = texts.into_iter().flatten().map(|t| stems_of(t)).collect();
+        (self.words.iter())
+            .filter(|(word, _)| !name.contains(word) && own.iter().any(|t| t.contains(word)))
+            .count()
+    }
 }
 
 impl Catalog {

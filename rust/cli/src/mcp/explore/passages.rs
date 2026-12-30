@@ -121,6 +121,8 @@ pub struct File {
     pub source: Rc<Source>,
     /// How well it fits the question, up to 1.
     pub score: f64,
+    /// The function to show first.
+    pub meant: Option<String>,
 }
 
 /// What an answer shows of a file.
@@ -279,6 +281,9 @@ pub fn divide<'s>(
             used: 0,
         };
         let mut own = combined(topic, each, file, &chosen.excerpt, tests, size);
+        if let Some(id) = &file.meant {
+            own.sort_by_key(|p| p.of.is_none_or(|n| n.id != *id));
+        }
         if i < first {
             if let Some((start, end)) = lead {
                 chosen.used += chosen.excerpt.cost(start, end);
@@ -420,6 +425,7 @@ mod tests {
             symbols,
             source: Rc::new(Source::new(text)),
             score: 1.0,
+            meant: None,
         }];
         let mut topic = Topic::default();
         topic.words = vec![("parcel".into(), 1.0)];

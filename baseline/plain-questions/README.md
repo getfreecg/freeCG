@@ -350,7 +350,17 @@ questions about one repository to test this.
 
 The settings were chosen on the tuning half. Worse: a single question with two commas or more is
 taken for several, which costs the figures of single questions 0.004 at most in recall and places.
-#61 is still open: `node_id` is not shown for its question.
+`node_id` was not shown for the question of #61. The next section changes that.
+
+## Which of many namesakes
+
+Two words of a question can spell a name, like "node id" and `node_id`. With 5 to 15 functions or
+types of that name, freeCG now takes those whose comment and signature have the most other words of
+the question, at least three, and shows their code. For the question of
+[#61](https://github.com/getfreecg/freeCG/issues/61) `node_id` of `ids.rs` moves from the list at the
+end to the second file. Compared with 3.1.0, every score of the tuning and old held-out questions,
+151 each, is the same, so these questions say nothing about how often it helps. The setting was
+chosen on the question of the issue alone.
 
 ## The third held-out set, scored
 

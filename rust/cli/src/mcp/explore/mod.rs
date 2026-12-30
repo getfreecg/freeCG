@@ -344,9 +344,12 @@ pub fn run(
         for i in order {
             g.check()?;
             let file = &ranked.groups[*i].file;
+            let symbols = g.catalog.in_file(file)?.to_vec();
+            let meant = symbols.iter().find(|n| ranked.meant.contains(&n.id));
             of.push(passages::File {
                 path: file.clone(),
-                symbols: g.catalog.in_file(file)?.to_vec(),
+                meant: meant.map(|n| n.id.clone()),
+                symbols,
                 source: g.source(file)?,
                 // A file that the question names can lead without its words.
                 score: topic.score(file).max(0.1),
