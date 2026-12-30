@@ -26,10 +26,10 @@ use std::sync::LazyLock;
 /// Types of the framework.
 pub(super) const STUBS: &str = include_str!("stubs.cs");
 
-static STUB: LazyLock<Value> = LazyLock::new(|| {
+static STUB: LazyLock<crate::files::Doc> = LazyLock::new(|| {
     let mut file = json!({"unresolvedReferences":[]});
     facts::annotate(&mut file, STUBS);
-    file
+    file.into()
 });
 
 pub(crate) fn annotate(file: &mut Value, src: &str) {

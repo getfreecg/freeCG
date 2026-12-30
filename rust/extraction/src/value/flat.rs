@@ -281,6 +281,10 @@ impl<'a> Cell<'a> {
         self.as_i64().and_then(|n| u64::try_from(n).ok())
     }
 
+    pub fn is_null(self) -> bool {
+        self.word == NULL
+    }
+
     pub fn is_list(self) -> bool {
         self.tag().0 == LIST
     }
