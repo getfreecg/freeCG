@@ -43,7 +43,7 @@ It holds names, signatures and comments from your source, and from 2.3.0 on in p
 
 To use another folder, set the environment variable `FREECG_CACHE` to its full path, or pass `--cache DIR` to one command. The folder has to exist and to be outside of the checkout. Windows and WSL each have their own.
 
-A command that you type uses the index of your agent, also if its server has a `--cache` of its own: the server notes its folder for each clone. This needs a version after 3.1.0. With an older one, set the variable for both or pass the same `--cache` to both. `--cache` and the variable win over the note. `freecg status` names the folder in use as `cache`. The dashboard and the server for editors do not look at the note.
+A command that you type uses the index of your agent, also if its server has a `--cache` of its own: the server notes its folder for each clone. This needs 3.2.0 or later. With an older one, set the variable for both or pass the same `--cache` to both. `--cache` and the variable win over the note. `freecg status` names the folder in use as `cache`. The dashboard and the server for editors do not look at the note.
 
 | Below it | Holds |
 | --- | --- |
