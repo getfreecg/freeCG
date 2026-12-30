@@ -426,6 +426,7 @@ Measured with freeCG 1.0 (commit 61da6d7) on 22 December 2026 on an idle Windows
 - **3.0.1** followed on 2026-12-28. Long lists of callers are complete or say what is missing, and Codex gets shorter answers. [What changed](https://github.com/getfreecg/freeCG/releases/tag/v3.0.1). The same drills passed from 3.0.0 to 3.0.1 and back, on Windows and Linux.
 - **3.0.2** followed on the same day. `freecg rollback` without an earlier graph says so instead of showing a database error. [What changed](https://github.com/getfreecg/freeCG/releases/tag/v3.0.2). The same drills passed from 3.0.1 to 3.0.2 and back, on Windows and Linux.
 - **3.1.0** followed on 2026-12-29. `freecg setup vibe` adds freeCG and its line of instructions to Mistral Vibe. [What changed](https://github.com/getfreecg/freeCG/releases/tag/v3.1.0). The same drills passed from 3.0.2 to 3.1.0 and back, on Windows and Linux.
+- **3.2.0** followed on 2026-12-30. Large projects in Java, C#, Dart, C and C++ need 14 to 32% less memory for the first index, and an agent can ask a team server about a project without a clone. [What changed](https://github.com/getfreecg/freeCG/releases/tag/v3.2.0). The same drills passed from 3.1.0 to 3.2.0 and back, on Windows and Linux.
 
 ## The decision for 1.0
 

@@ -2,7 +2,7 @@
 
 For `freecg` on one machine. For a shared server see the [team server guide](team-server.md).
 
-The steps below were run on Windows and on Linux with published versions, last from 3.0.2 to 3.1.0 and back. [Scripts and results](../baseline/drills/README.md).
+The steps below were run on Windows and on Linux with published versions, last from 3.1.0 to 3.2.0 and back. [Scripts and results](../baseline/drills/README.md).
 
 ## Install
 
