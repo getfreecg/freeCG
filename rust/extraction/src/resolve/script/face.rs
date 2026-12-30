@@ -203,7 +203,7 @@ pub fn face(doc: &Doc, plain: bool) -> Option<Value> {
     match language {
         "typescript" | "tsx" | "javascript" | "jsx" => {}
         "python" => python = crate::resolve::python::face::face(&file["python"])?,
-        "java" | "kotlin" | "scala" => jvm = crate::resolve::java::face::face(&file["jvm"])?,
+        "java" | "kotlin" | "scala" => jvm = crate::resolve::java::face::face(&doc.jvm())?,
         "go" => go = crate::resolve::go::face::face(&file["go"])?,
         "rust" => rust = crate::resolve::rustlang::face::face(&file["rust"])?,
         "c" | "cpp" => cc = crate::resolve::ccpp::face::face(&file["cc"])?,

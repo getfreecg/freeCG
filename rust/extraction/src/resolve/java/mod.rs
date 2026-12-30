@@ -27,6 +27,7 @@ pub(crate) mod tests;
 
 use super::{nodes, Files, Hit, Names};
 use crate::jars::{self, Wanted};
+use crate::parallel;
 use crate::value::Value;
 use facts::{Builder, Facts, Member, Op, Parameter};
 pub(crate) use index::Index;
@@ -93,8 +94,12 @@ fn library() -> &'static [(&'static str, Facts)] {
 impl<'a> Index<'a> {
     pub(crate) fn new(files: &'a Files) -> Self {
         let mut index = Self::default();
-        let mut own = files.iter().filter(|(_, f)| !f["jvm"].is_null()).peekable();
-        if own.peek().is_none() {
+        let all: Vec<usize> = (0..files.len()).collect();
+        let read = parallel::map(&all, |at| {
+            let stored = files.doc(*at).jvm();
+            (!stored.is_null()).then(|| Facts::decode(&stored))
+        });
+        if read.iter().all(Option::is_none) {
             return index;
         }
         for (language, facts) in library() {
@@ -107,7 +112,11 @@ impl<'a> Index<'a> {
                 nodes: HashMap::new(),
             });
         }
-        for (path, file) in own {
+        for (at, facts) in read.into_iter().enumerate() {
+            let Some(facts) = facts else {
+                continue;
+            };
+            let (path, file) = files.at(at);
             let mut known = HashMap::new();
             for node in
                 nodes(file).filter(|n| !matches!(n["kind"].as_str(), Some("import" | "file")))
@@ -128,7 +137,7 @@ impl<'a> Index<'a> {
                 language: language.unwrap_or("java"),
                 library: false,
                 jar: false,
-                facts: Cow::Owned(Facts::decode(&file["jvm"])),
+                facts: Cow::Owned(facts),
                 nodes: known,
             });
             index.generated(file);
@@ -299,9 +308,9 @@ impl<'a> Index<'a> {
         };
         match site["referenceKind"].as_str()? {
             "imports" if self.language(file) == "scala" => {
-                let rows = [row].into_iter().chain(entry.at[1..].iter().copied());
+                let rows = [row].into_iter().chain(entry.at.iter().skip(1));
                 let mut rows =
-                    rows.map(|row| (file, entry.at[0], self.row((file, row)).name.as_str()));
+                    rows.map(|row| (file, entry.at.n(0), self.row((file, row)).name.as_str()));
                 rows.find_map(|(file, scope, path)| self.imported((file, scope), path))
             }
             "imports" => match self.path(file, &entry.name) {
@@ -309,7 +318,7 @@ impl<'a> Index<'a> {
                     let alias = self.alias(file, &entry.name)?;
                     self.class_node(&Ty::Own(alias, vec![])).map(Hit::imported)
                 }
-                Den::Type(ty) if entry.at[0] == 0 => self.class_node(&ty).map(Hit::imported),
+                Den::Type(ty) if entry.at.n(0) == 0 => self.class_node(&ty).map(Hit::imported),
                 found => {
                     let (owner, name) = entry.name.rsplit_once('.').unwrap_or(("", &entry.name));
                     // Kotlin functions and properties outside of classes.
@@ -336,29 +345,29 @@ impl<'a> Index<'a> {
                 _ => None,
             },
             _ => match entry.op {
-                Op::Import => self.imported((file, entry.at[0]), &entry.name),
-                Op::Object if self.row((file, entry.at[1])).op == Op::Import => {
-                    let path = &self.row((file, entry.at[1])).name;
-                    let scope = (file, entry.at[0]);
-                    let object = self.imported(scope, &format!("{path}$"));
+                Op::Import => self.imported((file, entry.at.n(0)), &entry.name),
+                Op::Object if self.row((file, entry.at.n(1))).op == Op::Import => {
+                    let path = &self.row((file, entry.at.n(1))).name;
+                    let scope = (file, entry.at.n(0));
+                    let object = self.imported(scope, &format!("{}$", path.as_str()));
                     // A class of Java holds its static members itself.
                     let class = || self.imported(scope, path);
                     object.or_else(|| entry.at.get(2).and_then(|_| class()))
                 }
                 Op::Object => {
-                    if let Some(&call) = entry.at.get(2) {
+                    if let Some(call) = entry.at.get(2) {
                         let chosen = self.choice((file, call));
                         let own = |f: &Found| self.member(f.member).name == "apply";
                         if chosen.is_empty() || !chosen.iter().all(own) {
                             return None;
                         }
                     }
-                    let row = (file, entry.at[1]);
+                    let row = (file, entry.at.n(1));
                     if self.row(row).op == Op::Name {
                         let Den::Type(ty) = self.den(row) else {
                             return None;
                         };
-                        return class(&ty, entry.at[0]);
+                        return class(&ty, entry.at.n(0));
                     }
                     let named = self.row(row).op == Op::Type;
                     let own = named.then(|| self.written(row)).flatten();
@@ -367,7 +376,7 @@ impl<'a> Index<'a> {
                         Ty::Own(id, _) => self.counterpart(*id).map(|o| Ty::Own(o, vec![])),
                         _ => None,
                     };
-                    class(&object.unwrap_or(ty), entry.at[0])
+                    class(&object.unwrap_or(ty), entry.at.n(0))
                 }
                 Op::Type if self.language(file) == "scala" => {
                     let ty = self.written(id).unwrap_or_else(|| self.ty(id));
@@ -376,7 +385,7 @@ impl<'a> Index<'a> {
                         _ => None,
                     }
                     .unwrap_or(ty);
-                    class(&ty, entry.at[0])
+                    class(&ty, entry.at.n(0))
                 }
                 // A method without parameters has no parentheses.
                 Op::Name | Op::Field if site["referenceKind"] == "calls" => {
@@ -387,12 +396,12 @@ impl<'a> Index<'a> {
                     })
                 }
                 Op::Member => {
-                    let found = self.held(&self.ty((file, entry.at[0])), &entry.name)?;
+                    let found = self.held(&self.ty((file, entry.at.n(0))), &entry.name)?;
                     class(&Ty::Own(found, vec![]), 0)
                 }
-                Op::Type | Op::This => class(&self.ty(id), entry.at[0]),
+                Op::Type | Op::This => class(&self.ty(id), entry.at.n(0)),
                 Op::Name | Op::Field | Op::Captured => match self.den(id) {
-                    Den::Type(ty) => class(&ty, entry.at[usize::from(entry.op == Op::Field)]),
+                    Den::Type(ty) => class(&ty, entry.at.n(usize::from(entry.op == Op::Field))),
                     // A constant whose name looks like a type.
                     Den::Value(_) if entry.op == Op::Name => {
                         let node = self.member_node(&self.variable(id)?)?;
@@ -401,19 +410,19 @@ impl<'a> Index<'a> {
                     _ => None,
                 },
                 Op::New if self.language(file) == "scala" => {
-                    let ty = (file, entry.at[1]);
+                    let ty = (file, entry.at.n(1));
                     let named = matches!(self.row(ty).op, Op::Type);
                     let own = named.then(|| self.written(ty)).flatten();
-                    class(&own.unwrap_or_else(|| self.created(ty)), entry.at[0])
+                    class(&own.unwrap_or_else(|| self.created(ty)), entry.at.n(0))
                 }
-                Op::New => class(&self.created((file, entry.at[1])), entry.at[0]),
+                Op::New => class(&self.created((file, entry.at.n(1))), entry.at.n(0)),
                 Op::Call | Op::Apply => {
                     let mut chosen = self.choice(id);
                     let library = |f: &Found| self.files[f.member.0].library;
                     if self.language(file) == "scala" && chosen.iter().all(library) {
                         // `items(0)` calls `items` and then `apply` of a library.
                         let own = match entry.op {
-                            Op::Call => self.mentioned(id, (file, entry.at[0])),
+                            Op::Call => self.mentioned(id, (file, entry.at.n(0))),
                             _ => vec![],
                         };
                         let bare = |f: &&Found| self.member(f.member).is("bare");
@@ -426,23 +435,23 @@ impl<'a> Index<'a> {
                     let [only] = &chosen[..] else {
                         // `Interface { .. }` in Kotlin.
                         let ty = self.converted(id).filter(|_| chosen.is_empty())?;
-                        return class(&ty, entry.at[0]);
+                        return class(&ty, entry.at.n(0));
                     };
                     let node = self.member_node(only)?;
                     if entry.op == Op::Apply {
                         return Some(hit(node, "instance-method", 0.9));
                     }
                     if !full.contains('.') {
-                        return Some(if imported(entry.at[0], full) {
+                        return Some(if imported(entry.at.n(0), full) {
                             Hit::imported(node)
                         } else {
                             exact(names, path, node)
                         });
                     }
-                    let receiver = (file, entry.at[1]);
+                    let receiver = (file, entry.at.n(1));
                     let owner = self.row(receiver);
                     Some(match self.den(receiver) {
-                        Den::Type(_) if imported(entry.at[0], &owner.name) => Hit::imported(node),
+                        Den::Type(_) if imported(entry.at.n(0), &owner.name) => Hit::imported(node),
                         Den::Type(_) => hit(node, "qualified-name", 0.85),
                         _ => hit(node, "instance-method", 0.9),
                     })
@@ -465,7 +474,7 @@ impl<'a> Index<'a> {
         let id = (file, row as usize);
         let entry = self.row(id);
         let own = |f: &Found| self.member(f.member).name == "apply";
-        let written = entry.at.get(1) == Some(&0) && entry.name.starts_with(char::is_uppercase);
+        let written = entry.at.get(1) == Some(0) && entry.name.starts_with(char::is_uppercase);
         if entry.op != Op::Call || written || entry.name == "apply" {
             return None;
         }
@@ -473,8 +482,8 @@ impl<'a> Index<'a> {
         if chosen.is_empty() || !chosen.iter().all(own) {
             return None;
         }
-        let scope = (file, entry.at[0]);
-        let named = match entry.at[1] {
+        let scope = (file, entry.at.n(0));
+        let named = match entry.at.n(1) {
             0 => self.lookup(scope, None, &entry.name),
             receiver => self.select(self.den((file, receiver)), scope, &entry.name),
         };
@@ -578,7 +587,7 @@ impl<'a> Index<'a> {
     /// Type that a name in Scala stands for, where an alias is given itself.
     fn written(&self, id: (usize, usize)) -> Option<Ty> {
         let row = self.row(id);
-        let scope = (id.0, row.at[0]);
+        let scope = (id.0, row.at.n(0));
         let Some((owner, name)) = row.name.rsplit_once('.') else {
             return Some(self.meant(scope, &row.name));
         };

@@ -673,7 +673,7 @@ impl<'s> Reader<'_, 's> {
     fn initializer(&mut self, node: Node<'_>, ty: usize) -> usize {
         if node.kind() == "array_initializer" {
             let row = &self.b.facts.rows[ty];
-            let element = if row.op == Op::Array { row.at[0] } else { 0 };
+            let element = if row.op == Op::Array { row.at.n(0) } else { 0 };
             for value in children(node) {
                 self.initializer(value, element);
             }

@@ -96,26 +96,37 @@ pub(super) struct Call<'i> {
     pub name: &'i str,
     pub receiver: usize,
     expected: usize,
-    types: &'i [usize],
-    pub arguments: &'i [usize],
+    types: &'i [u32],
+    arguments: &'i [u32],
+}
+
+impl Call<'_> {
+    /// Rows of the arguments.
+    fn rows(&self) -> impl ExactSizeIterator<Item = usize> + '_ {
+        self.arguments.iter().map(|row| *row as usize)
+    }
+
+    fn argument(&self, at: usize) -> usize {
+        self.arguments[at] as usize
+    }
 }
 
 impl<'a> Index<'a> {
     pub(super) fn call(&self, id: Id) -> Option<Call<'_>> {
         let row = self.row(id);
-        let at = &row.at;
+        let (all, at) = (row.at.all(), |at: usize| row.at.n(at));
         let (receiver, expected, types, arguments) = match row.op {
             Op::Call => {
-                let end = 4 + at[3];
-                (at[1], at[2], &at[4..end], &at[end..])
+                let end = 4 + at(3);
+                (at(1), at(2), &all[4..end], &all[end..])
             }
-            Op::New => (at[1], at[2], &[][..], &at[3..]),
-            Op::Apply => (at[1], 0, &[][..], &at[2..]),
+            Op::New => (at(1), at(2), &[][..], &all[3..]),
+            Op::Apply => (at(1), 0, &[][..], &all[2..]),
             _ => return None,
         };
         Some(Call {
             id,
-            scope: (id.0, at[0]),
+            scope: (id.0, at(0)),
             name: &row.name,
             receiver,
             expected,
@@ -161,10 +172,10 @@ impl<'a> Index<'a> {
 
     fn evaluate(&self, id: Id) -> Ty {
         let row = self.row(id);
-        let at = |n: usize| (id.0, row.at.get(n).copied().unwrap_or_default());
+        let at = |n: usize| (id.0, row.at.get(n).unwrap_or_default());
         let rest = |from: usize| -> Vec<Ty> {
             let rows = row.at.iter().skip(from);
-            rows.map(|&r| self.ty((id.0, r))).collect()
+            rows.map(|r| self.ty((id.0, r))).collect()
         };
         match row.op {
             Op::Unknown | Op::Import | Op::Object => Ty::Unknown,
@@ -270,8 +281,8 @@ impl<'a> Index<'a> {
 
     fn declared(&self, id: Id) -> Ty {
         let row = self.row(id);
-        let scope = (id.0, row.at[0]);
-        let arguments: Vec<_> = row.at[1..].iter().map(|&r| self.ty((id.0, r))).collect();
+        let scope = (id.0, row.at.n(0));
+        let arguments: Vec<_> = row.at.iter().skip(1).map(|r| self.ty((id.0, r))).collect();
         let language = self.language(id.0);
         if language != "java" && matches!(row.name.as_str(), "Array" | "kotlin.Array") {
             if let [element] = &arguments[..] {
@@ -332,7 +343,7 @@ impl<'a> Index<'a> {
                 Den::Type(found) => found,
                 // Without a declaration, it can also be a value.
                 _ if self.path(id.0, first) == Den::Nothing && !lower(&row.name) => Ty::Unknown,
-                _ => Ty::External(row.name.clone()),
+                _ => Ty::External(row.name.to_string()),
             };
         }
         for name in parts {
@@ -340,7 +351,7 @@ impl<'a> Index<'a> {
                 Ty::Own(owner, _) => self.inner(*owner, name).unwrap_or(Ty::Unknown),
                 Ty::External(path) if path == first => match self.path(id.0, &row.name) {
                     Den::Type(ty) => ty,
-                    _ => Ty::External(row.name.clone()),
+                    _ => Ty::External(row.name.to_string()),
                 },
                 Ty::External(path) => Ty::External(format!("{path}.{name}")),
                 _ => Ty::Unknown,
@@ -348,12 +359,12 @@ impl<'a> Index<'a> {
             if matches!(&found, Ty::Own(..)) && row.name.contains('.') {
                 // A full name was resolved as a whole.
                 if let Ty::Own(own, _) = &found {
-                    if self.full_name(*own) == row.name {
+                    if *self.full_name(*own) == *row.name {
                         break;
                     }
                 }
             }
-            if found == Ty::External(row.name.clone()) {
+            if found == Ty::External(row.name.to_string()) {
                 break;
             }
         }
@@ -776,10 +787,10 @@ impl<'a> Index<'a> {
         }
         self.once(&self.dens, (1, id), Den::Nothing, || {
             let row = self.row(id);
-            let at = |n: usize| (id.0, row.at[n]);
+            let at = |n: usize| (id.0, row.at.n(n));
             match row.op {
                 Op::Name => self.lookup(at(0), None, &row.name),
-                Op::Captured => match self.lookup(at(0), Some(row.at[1]), &row.name) {
+                Op::Captured => match self.lookup(at(0), Some(row.at.n(1)), &row.name) {
                     Den::Nothing => Den::Value(self.ty(at(2))),
                     found => found,
                 },
@@ -929,13 +940,13 @@ impl<'a> Index<'a> {
     pub(super) fn read(&self, id: Id) -> Option<Found> {
         let row = self.row(id);
         if row.op == Op::Name {
-            return match &self.mentioned(id, (id.0, row.at[0]))[..] {
+            return match &self.mentioned(id, (id.0, row.at.n(0)))[..] {
                 [only] if matches!(self.den(id), Den::Value(_)) => Some(only.clone()),
                 _ => None,
             };
         }
-        let scope = (id.0, row.at[1]);
-        let ty = match self.den((id.0, row.at[0])) {
+        let scope = (id.0, row.at.n(1));
+        let ty = match self.den((id.0, row.at.n(0))) {
             Den::Type(ty) => self.instance(&ty),
             Den::Value(ty) => ty,
             _ => return None,
@@ -1250,7 +1261,7 @@ impl<'a> Index<'a> {
     /// Field that a simple name means.
     pub(super) fn variable(&self, id: Id) -> Option<Found> {
         let row = self.row(id);
-        let scope = (id.0, row.at[0]);
+        let scope = (id.0, row.at.n(0));
         let mut owner = self.around(scope);
         while let Some(ty) = owner {
             let (fields, _) = self.fields(&self.itself(ty), &row.name);
@@ -1557,13 +1568,13 @@ impl<'a> Index<'a> {
     fn accepts(&self, parameter: &Ty, id: Id, loose: bool) -> Fit {
         let row = self.row(id);
         match row.op {
-            Op::Argument => return self.accepts(parameter, (id.0, row.at[0]), loose),
+            Op::Argument => return self.accepts(parameter, (id.0, row.at.n(0)), loose),
             Op::Lambda | Op::Method => {}
             Op::Either => {
                 let fits = row
                     .at
                     .iter()
-                    .map(|&r| self.accepts(parameter, (id.0, r), loose));
+                    .map(|r| self.accepts(parameter, (id.0, r), loose));
                 return fits.min().unwrap_or(Fit::Maybe);
             }
             Op::Call | Op::New => {
@@ -1594,7 +1605,7 @@ impl<'a> Index<'a> {
         };
         let nothing = *result == primitive("void");
         if row.op == Op::Method {
-            let owner = self.den((id.0, row.at[1]));
+            let owner = self.den((id.0, row.at.n(1)));
             if let (Den::Type(Ty::Array(_)), "new") = (&owner, row.name.as_str()) {
                 return if wanted.len() == 1 { Fit::Yes } else { Fit::No };
             }
@@ -1634,7 +1645,7 @@ impl<'a> Index<'a> {
                 Fit::Yes
             };
         }
-        let count = row.at[2];
+        let count = row.at.n(2);
         if self.language(id.0) != "java" {
             let implicit = row.name == "implicit" && wanted.len() < 2 || row.name == "cases";
             let extra = usize::from(receiver.is_some() && count == wanted.len() + 1);
@@ -1652,7 +1663,7 @@ impl<'a> Index<'a> {
             "value" | "expression" => !nothing,
             "statement" if !nothing => {
                 // A call without a result cannot give one.
-                count != 0 || self.ty((id.0, row.at[0])) != primitive("void")
+                count != 0 || self.ty((id.0, row.at.n(0))) != primitive("void")
             }
             _ => true,
         };
@@ -1661,7 +1672,7 @@ impl<'a> Index<'a> {
         }
         // Parameters with a type have to be the same.
         for (at, want) in wanted.iter().enumerate() {
-            let own = (id.0, row.at[3 + at]);
+            let own = (id.0, row.at.n(3 + at));
             if self.row(own).op != Op::Parameter {
                 let own = self.erase(&self.ty(own));
                 let want = self.erase(want);
@@ -1711,7 +1722,7 @@ impl<'a> Index<'a> {
         let count = call.arguments.len();
         // The last lambda of Kotlin follows the argument list.
         let named = |at: usize| {
-            let row = self.row((call.id.0, call.arguments[at]));
+            let row = self.row((call.id.0, call.argument(at)));
             (row.op == Op::Argument).then_some(row.name.as_str())
         };
         let mut next = 0;
@@ -1886,7 +1897,7 @@ impl<'a> Index<'a> {
             // Members of `Int` and `Long`, which count before every extension.
             let own = self.unboxed(&ty).filter(|n| matches!(&**n, "int" | "long"));
             if let (Some(own), [only]) = (own, call.arguments) {
-                if self.unboxed(&self.ty((call.id.0, *only))) == Some(own) {
+                if self.unboxed(&self.ty((call.id.0, *only as usize))) == Some(own) {
                     return levels;
                 }
             }
@@ -2109,7 +2120,7 @@ impl<'a> Index<'a> {
         if row.op != Op::Apply || self.language(id.0) != "scala" || nesting > 8 {
             return None;
         }
-        let callee = (id.0, *row.at.get(1)?);
+        let callee = (id.0, row.at.get(1)?);
         let (found, binding, depth) = match self.row(callee).op {
             Op::Call | Op::New => {
                 let found = self.choice(callee);
@@ -2133,9 +2144,8 @@ impl<'a> Index<'a> {
         let Some(list) = self.member(found.member).more.get(depth) else {
             return;
         };
-        let arguments = &self.row(id).at[2..];
         for late in [false, true] {
-            for (&row, parameter) in arguments.iter().zip(list) {
+            for (row, parameter) in self.row(id).at.iter().skip(2).zip(list) {
                 let row = (id.0, row);
                 if matches!(self.row(row).op, Op::Lambda | Op::Method) != late || late && !lambdas {
                     continue;
@@ -2501,7 +2511,7 @@ impl<'a> Index<'a> {
         // Nothing is more specific than the types of the arguments themselves.
         let exact = |(found, plain, _): &(Found, Option<Vec<usize>>, _)| {
             let places = plain.as_ref()?;
-            let same = call.arguments.iter().zip(places).all(|(&row, &place)| {
+            let same = call.rows().zip(places).all(|(row, &place)| {
                 let ty = self.ty((call.id.0, row));
                 !partial(&ty) && ty == self.wanted(found, place, false)
             });
@@ -2573,8 +2583,8 @@ impl<'a> Index<'a> {
                 let Some(places) = &fits[at].1 else {
                     return false;
                 };
-                let mut each = call.arguments.iter().zip(places);
-                each.all(|(&row, &p)| {
+                let mut each = call.rows().zip(places);
+                each.all(|(row, &p)| {
                     fit(&self.wanted(&fits[at].0, p, false), (call.id.0, row)) != Fit::No
                 })
             }));
@@ -2610,7 +2620,7 @@ impl<'a> Index<'a> {
         some: &[usize],
     ) -> Fit {
         let each = some.iter().map(|&at| {
-            let (row, place) = ((call.id.0, call.arguments[at]), places[at]);
+            let (row, place) = ((call.id.0, call.argument(at)), places[at]);
             // `*array` in Kotlin takes the whole parameter.
             let whole = self.row(row).op == Op::Spread;
             self.accepts(&self.wanted(found, place, spread && !whole), row, loose)
@@ -2628,7 +2638,7 @@ impl<'a> Index<'a> {
     ) -> bool {
         let java = self.language(call.id.0) == "java";
         let mut equal = true;
-        for (at, &row) in call.arguments.iter().enumerate() {
+        for (at, row) in call.rows().enumerate() {
             let p = self.wanted(a, first[at], spread);
             let q = self.wanted(b, second[at], spread);
             let row = self.row((call.id.0, row));
@@ -2645,16 +2655,18 @@ impl<'a> Index<'a> {
                         let void = |t: &Ty| *t == primitive("void");
                         let flat = |t: &Ty| matches!(t, Ty::Primitive(_));
                         let value = row.op == Op::Lambda
-                            && matches!(self.ty((call.id.0, row.at[0])), Ty::Primitive(_));
+                            && matches!(self.ty((call.id.0, row.at.n(0))), Ty::Primitive(_));
                         // Only a lambda whose parameters have types is compared.
-                        let exact = || self.referents((call.id.0, call.arguments[at])).len() == 1;
+                        let exact = || self.referents((call.id.0, call.argument(at))).len() == 1;
                         let typed = if row.op == Op::Method {
                             exact()
                         } else {
                             x.is_empty()
-                                || row.at[3..]
+                                || row
+                                    .at
                                     .iter()
-                                    .all(|&p| self.row((call.id.0, p)).op != Op::Parameter)
+                                    .skip(3)
+                                    .all(|p| self.row((call.id.0, p)).op != Op::Parameter)
                         };
                         x.len() == y.len()
                             && typed
@@ -2816,7 +2828,7 @@ impl<'a> Index<'a> {
             bind(
                 &mut binding,
                 &Ty::Open(scope, name.clone()),
-                self.ty((call.id.0, row)),
+                self.ty((call.id.0, row as usize)),
             );
         }
         if member.kind == "new" {
@@ -2834,7 +2846,7 @@ impl<'a> Index<'a> {
         }
         let plain = self.assign(found, call, false);
         let spread = member.is("variadic") && {
-            let last = call.arguments.last().map(|&row| (call.id.0, row));
+            let last = call.rows().last().map(|row| (call.id.0, row));
             plain.is_none()
                 || call.arguments.len() != member.parameters.len()
                 || last.is_some_and(|row| {
@@ -2849,10 +2861,10 @@ impl<'a> Index<'a> {
         };
         let places = places.unwrap_or_default();
         for late in [false, true] {
-            for (at, (&row, &place)) in call.arguments.iter().zip(&places).enumerate() {
+            for (at, (row, &place)) in call.rows().zip(&places).enumerate() {
                 let row = (call.id.0, row);
                 let inner = match self.row(row).op {
-                    Op::Argument => (row.0, self.row(row).at[0]),
+                    Op::Argument => (row.0, self.row(row).at.n(0)),
                     _ => row,
                 };
                 if matches!(self.row(inner).op, Op::Lambda | Op::Method) != late
@@ -2954,7 +2966,8 @@ impl<'a> Index<'a> {
                     } else {
                         call.name
                     };
-                    return self.operator(name, &[self.ty(callee), self.ty((id.0, *only))]);
+                    return self
+                        .operator(name, &[self.ty(callee), self.ty((id.0, *only as usize))]);
                 }
             }
             return match self.row(id).op {
@@ -3133,8 +3146,8 @@ impl<'a> Index<'a> {
             found.retain(|f| !value(f) && !hidden);
             (hidden, self.visible(found, scope))
         };
-        if row.op != Op::Name && row.at[1] != 0 {
-            return match self.den((id.0, row.at[1])) {
+        if row.op != Op::Name && row.at.n(1) != 0 {
+            return match self.den((id.0, row.at.n(1))) {
                 Den::Type(ty) => of(&self.instance(&ty)).1,
                 Den::Value(ty) => of(&ty).1,
                 Den::Package(path) => self.global(id.0, &path, name).into_iter().collect(),
@@ -3181,12 +3194,12 @@ impl<'a> Index<'a> {
     /// Methods of the name that a reference gives.
     pub(super) fn referents(&self, id: Id) -> Vec<Found> {
         let row = self.row(id);
-        let scope = (id.0, row.at[0]);
+        let scope = (id.0, row.at.n(0));
         let java = self.language(id.0) == "java";
         if self.language(id.0) == "scala" {
             return self.mentioned(id, scope);
         }
-        if row.at[1] == 0 {
+        if row.at.n(1) == 0 {
             // `::name` in Kotlin.
             let mut found = Vec::new();
             let call = Call {
@@ -3206,7 +3219,7 @@ impl<'a> Index<'a> {
             }
             return found;
         }
-        let (ty, typed) = match self.den((id.0, row.at[1])) {
+        let (ty, typed) = match self.den((id.0, row.at.n(1))) {
             Den::Type(ty) => (ty, true),
             Den::Value(ty) => (ty, false),
             _ => return vec![],
@@ -3233,7 +3246,7 @@ impl<'a> Index<'a> {
                 id,
                 scope,
                 name: &row.name,
-                receiver: row.at[1],
+                receiver: row.at.n(1),
                 expected: 0,
                 types: &[],
                 arguments: &[],
@@ -3254,11 +3267,11 @@ impl<'a> Index<'a> {
             return found;
         }
         let row = self.row(id);
-        let expected = self.function(&self.ty((id.0, row.at[2])));
+        let expected = self.function(&self.ty((id.0, row.at.n(2))));
         let Some(Ty::Function(_, wanted, _)) = expected else {
             return found;
         };
-        let typed = matches!(self.den((id.0, row.at[1])), Den::Type(_));
+        let typed = matches!(self.den((id.0, row.at.n(1))), Den::Type(_));
         let rate = |f: &Found, loose: bool, long: bool| {
             let member = self.member(f.member);
             let fixed = member.is("static") || member.kind == "new" || !typed;
@@ -3325,12 +3338,12 @@ impl<'a> Index<'a> {
     fn reference(&self, id: Id) -> Ty {
         let row = self.row(id);
         let found = self.referent(id);
-        let expected = self.function(&self.ty((id.0, row.at[2])));
+        let expected = self.function(&self.ty((id.0, row.at.n(2))));
         let wanted = match expected {
             Some(Ty::Function(_, wanted, _)) => Some(wanted),
             _ => None,
         };
-        let owner = self.den((id.0, row.at[1]));
+        let owner = self.den((id.0, row.at.n(1)));
         let [only] = &found[..] else {
             // A class without a declared constructor.
             if let (0, "new", Den::Type(ty)) = (found.len(), row.name.as_str(), owner) {
