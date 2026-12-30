@@ -20,7 +20,7 @@ The steps below were run on Windows and on Linux with published versions, last f
 
 What happens next:
 
-- If the new version reads or links code differently, the first use of each checkout parses every file once more. For the 1,256 files of this repository that took about 5 to 12 seconds. This is so for 2.0.2, 2.4.0 and 3.0.0. From 2.0.0 to 2.0.1 it happens in large Lean projects, after the first edit. All other versions since 2.0 keep the index.
+- If the new version reads or links code differently, the first use of each checkout parses every file once more. For the 1,256 files of this repository that took about 5 to 12 seconds. This is so for 2.0.2, 2.4.0, 3.0.0 and 3.2.0. From 2.0.0 to 2.0.1 it happens in large Lean projects, after the first edit. All other versions since 2.0 keep the index.
 - Answers include uncommitted edits as before.
 - The index of the old version stays until the next commit, so that both programs work.
 - Two builds can print the same version between releases. Compare their SHA-256 if you must tell them apart.

@@ -42,6 +42,17 @@ The record behind the [progress tracker](../PROGRESS.md), by topic: what changed
 
 ## The first index and memory
 
+- **Memory of large projects in Java, C# and C, after 3.1.0** ([#91](https://github.com/getfreecg/freeCG/issues/91)). While all files are linked, the largest part of the memory held what each file says about its expressions, as trees of values. Java, Kotlin and Scala now keep that in a temporary file and decode it into small rows. C, C++, C#, Dart, Swift and VB.NET read it in place in its compact form, as TypeScript already did. 3.1.0 against this change, one run each, 6 threads at idle priority of a Windows PC in use (`large_project.py measure`):
+
+  | | Files | Peak memory | Time |
+  | --- | ---: | ---: | ---: |
+  | Linux kernel, in C | 73,940 | 9.9 to 8.2 GB | 147 to 142 s |
+  | Elasticsearch, in Java | 39,701 | 6.7 to 4.6 GB | 62 to 60 s |
+  | .NET runtime, in C# | 46,312 | 5.4 to 4.2 GB | 98 to 97 s |
+  | Godot, in C++ | 10,485 | 1.9 to 1.7 GB | 26 to 22 s |
+  | Flutter, in Dart | 11,973 | 1.8 to 1.4 GB | 28 to 24 s |
+
+  A server that answers after edits needs less too, with six edits in one server: at most 7.3 to 5.3 GB on Elasticsearch, 4.7 to 3.6 GB on the .NET runtime, 1.7 to 1.4 GB on Godot and 1.6 to 1.3 GB on Flutter. Later edits of Elasticsearch take 4.4 s, before 5.0 s. The others take as long as before. All five graphs are the same, row by row, and 540 random edits in 9 projects gave what a fresh index gives. Memory still grows with the project, because all files are linked in one piece.
 - **First index of many files, after 2.0.0** ([#91](https://github.com/getfreecg/freeCG/issues/91)). One thread stores the parsed files, and it put each one at a random place of the cache. On an invented Lean project of 120,000 files the parsing threads waited for it 71% of the time. New files are now appended. Both versions in turn, 6 threads at idle priority of a Windows PC in use (`baseline/large_project.py measure`), every run:
 
   | | 2.0.0 with #92 | Now |
