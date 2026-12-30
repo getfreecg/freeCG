@@ -12,7 +12,7 @@
 //! names becomes one of `file["uses"]`.
 
 use crate::resolve::{runtime, uses::Uses};
-use crate::value::{json, Value};
+use crate::value::{json, Text, Value};
 use std::collections::{HashMap, HashSet};
 use tree_sitter::Node;
 
@@ -129,8 +129,65 @@ const OPS: [(Op, &str); 31] = [
 #[derive(Clone, Debug, Default, PartialEq, Hash)]
 pub(crate) struct Row {
     pub op: Op,
-    pub name: String,
-    pub at: Vec<usize>,
+    pub name: Text,
+    pub at: At,
+}
+
+/// The numbers of a row. A large project has millions of rows, most with up to three.
+#[derive(Clone, Debug, PartialEq, Hash)]
+pub(crate) enum At {
+    Few(u8, [u32; 3]),
+    Many(Box<Box<[u32]>>),
+}
+
+const _: () = assert!(std::mem::size_of::<Row>() == 40);
+
+impl Default for At {
+    fn default() -> Self {
+        Self::Few(0, [0; 3])
+    }
+}
+
+impl FromIterator<usize> for At {
+    fn from_iter<I: IntoIterator<Item = usize>>(numbers: I) -> Self {
+        let mut few = [0; 3];
+        let mut many = Vec::new();
+        let mut count = 0;
+        for number in numbers {
+            let number = u32::try_from(number).expect("a file has fewer rows");
+            match few.get_mut(count) {
+                Some(slot) => *slot = number,
+                None if many.is_empty() => many.extend(few.into_iter().chain([number])),
+                None => many.push(number),
+            }
+            count += 1;
+        }
+        match many.is_empty() {
+            true => Self::Few(count as u8, few),
+            false => Self::Many(Box::new(many.into())),
+        }
+    }
+}
+
+impl At {
+    pub fn all(&self) -> &[u32] {
+        match self {
+            Self::Few(count, few) => &few[..usize::from(*count)],
+            Self::Many(many) => many,
+        }
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = usize> + '_ {
+        self.all().iter().map(|number| *number as usize)
+    }
+
+    pub fn n(&self, at: usize) -> usize {
+        self.all()[at] as usize
+    }
+
+    pub fn get(&self, at: usize) -> Option<usize> {
+        self.all().get(at).map(|number| *number as usize)
+    }
 }
 
 #[derive(Clone, Debug, Default, Hash)]
@@ -253,8 +310,8 @@ impl Facts {
                 .collect()
         };
         let rows = self.rows.iter().map(|row| {
-            let mut all = vec![json!(OPS[row.op as usize].1), json!(row.name)];
-            all.extend(row.at.iter().map(|&n| json!(n)));
+            let mut all = vec![json!(OPS[row.op as usize].1), json!(row.name.as_str())];
+            all.extend(row.at.iter().map(|n| json!(n)));
             Value::Array(Box::new(all))
         });
         let scopes = self.scopes.iter().map(|s| {
@@ -312,7 +369,7 @@ impl Facts {
                     .get(r[0].as_str().unwrap_or_default())
                     .copied()
                     .unwrap_or_default(),
-                name: text(&r[1]),
+                name: r[1].as_str().unwrap_or_default().into(),
                 at: r
                     .as_array()
                     .map(|r| r.iter().skip(2).map(number).collect())
@@ -487,7 +544,7 @@ impl<'s> Builder<'s> {
     }
 
     pub fn fill(&mut self, row: usize, op: Op, name: &str, at: Vec<usize>) {
-        let name = name.to_owned();
+        let (name, at) = (name.into(), at.into_iter().collect());
         self.facts.rows[row] = Row { op, name, at };
     }
 

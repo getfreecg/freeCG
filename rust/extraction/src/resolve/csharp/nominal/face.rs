@@ -8,7 +8,7 @@
 //! rows that they lead to. The rows get new numbers in the order in which the declarations
 //! reach them, so that an edit of other code does not change them.
 use super::{number, rows};
-use crate::value::{json, Value};
+use crate::value::{flat::Cell, json, Value};
 use std::collections::HashMap;
 
 /// Fields of a declaration, see `build`.
@@ -72,7 +72,7 @@ fn def(own: &mut Value, each: &mut dyn FnMut(&mut Value)) -> Option<()> {
 }
 
 /// What other files see, with lines of the file in `defs` (see `lines`).
-pub fn face(facts: &Value, language: &str) -> Option<Value> {
+pub fn face(facts: &Value, table: Cell<'_>, language: &str) -> Option<Value> {
     if facts.is_null() {
         return Some(Value::Null);
     }
@@ -88,7 +88,7 @@ pub fn face(facts: &Value, language: &str) -> Option<Value> {
     let mut place: HashMap<usize, usize> = HashMap::from([(0, 0)]);
     let mut reached = vec![0];
     let mut renumber = |reached: &mut Vec<usize>, at: &mut Value| {
-        let old = number(at);
+        let old = number(&*at);
         let new = *place.entry(old).or_insert(reached.len());
         if new == reached.len() {
             reached.push(old);
@@ -117,7 +117,7 @@ pub fn face(facts: &Value, language: &str) -> Option<Value> {
     }
     let mut shown: Vec<Value> = Vec::new();
     while let Some(at) = reached.get(shown.len()).copied() {
-        let mut own = facts["rows"].as_array()?.get(at)?.clone();
+        let mut own = table.list().get(at)?.value();
         row(&mut own, &mut |at| renumber(&mut reached, at))?;
         shown.push(own);
     }

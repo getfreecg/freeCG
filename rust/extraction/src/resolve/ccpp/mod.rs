@@ -18,6 +18,7 @@ use super::table::Table;
 use super::{nodes, ranked, unique, Files, Hit, Names, Resolver};
 use crate::files::{Fast, FastMap, FastSet};
 use crate::parallel;
+use crate::value::flat::{cells, number, text, Cell as Item};
 use crate::value::Value;
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
@@ -103,6 +104,8 @@ struct Known<'a> {
 struct File<'a> {
     path: &'a str,
     facts: &'a Value,
+    /// The table `exprs` of the facts.
+    rows: Item<'a>,
     content: &'a Value,
     /// See `File::nodes`.
     nodes: OnceLock<Placed<'a>>,
@@ -298,14 +301,6 @@ fn rows(value: &Value) -> impl Iterator<Item = &Value> {
     value.as_array().into_iter().flatten()
 }
 
-fn number(value: &Value) -> usize {
-    value.as_u64().unwrap_or_default() as usize
-}
-
-fn text(value: &Value) -> &str {
-    value.as_str().unwrap_or_default()
-}
-
 fn directory(path: &str) -> &str {
     path.rsplit_once('/').map_or("", |(directory, _)| directory)
 }
@@ -389,6 +384,7 @@ impl<'a> Tables<'a> {
             Some(File {
                 path,
                 facts,
+                rows: files.doc(*position).rows(),
                 content: file,
                 nodes: OnceLock::new(),
                 root: nodes(file).find(|n| n["kind"] == "file"),
@@ -1229,16 +1225,16 @@ impl<'a> Index<'a> {
     }
 
     fn compute(&self, (file, row): Id) -> Option<Ty> {
-        let facts = self.files[file].facts;
-        let entry = &facts["exprs"][row];
-        let at = |n: usize| self.ty((file, number(&entry[n])));
+        let exprs = self.files[file].rows;
+        let entry = exprs.at(row);
+        let at = |n: usize| self.ty((file, number(entry.at(n))));
         let list = |n: usize| -> Vec<Ty> {
-            rows(&entry[n])
+            cells(entry.at(n))
                 .map(|r| self.ty((file, number(r))))
                 .collect()
         };
-        Some(match text(&entry[0]) {
-            "X" => Ty::Prim(known::primitive(text(&entry[1])).into()),
+        Some(match text(entry.at(0)) {
+            "X" => Ty::Prim(known::primitive(text(entry.at(1))).into()),
             "P" | "&" => Ty::Ptr(Box::new(at(1))),
             "C" => constant(at(1)),
             "F" => Ty::Fn(Box::new(at(1))),
@@ -1247,7 +1243,7 @@ impl<'a> Index<'a> {
                 other => other,
             },
             "D" => {
-                let id = (file, number(&entry[1]));
+                let id = (file, number(entry.at(1)));
                 if self.def(id)["k"] == "enum" {
                     Ty::Enum(id)
                 } else {
@@ -1255,9 +1251,13 @@ impl<'a> Index<'a> {
                 }
             }
             "T" => {
-                let scope = (file, number(&entry[1]));
-                let path = text(&entry[2]);
-                let want = if entry[4] == 1 { Want::Tag } else { Want::Type };
+                let scope = (file, number(entry.at(1)));
+                let path = text(entry.at(2));
+                let want = if number(entry.at(4)) == 1 {
+                    Want::Tag
+                } else {
+                    Want::Type
+                };
                 match self.path(scope, path, want) {
                     Some(Res::Class(id)) => Ty::Class(id, list(3)),
                     Some(Res::Enum(id)) => Ty::Enum(id),
@@ -1272,7 +1272,7 @@ impl<'a> Index<'a> {
                         if let Some(name) = known::integer(name) {
                             return Some(Ty::Prim(name.into()));
                         }
-                        if let Some(outer) = entry[5].as_u64() {
+                        if let Some(outer) = entry.at(5).as_u64() {
                             // `std::vector<T>::iterator` and the like.
                             if let Ty::Ext(own, args) = bare(self.ty((file, outer as usize))) {
                                 if let Some(element) = known::element(&own, &args, false) {
@@ -1287,13 +1287,13 @@ impl<'a> Index<'a> {
                     }
                 }
             }
-            "this" => self.this((file, number(&entry[1])))?,
-            "I" => match self.path((file, number(&entry[1])), text(&entry[2]), Want::Value)? {
+            "this" => self.this((file, number(entry.at(1))))?,
+            "I" => match self.path((file, number(entry.at(1))), text(entry.at(2)), Want::Value)? {
                 Res::Values(ids, args, _) => {
                     let ty = self.value_type(&ids, &args)?;
                     let def = self.def(ids[0]);
                     let member = def["k"] == "field" && def["st"] != true && def["mu"] != true;
-                    if member && self.fixed((file, number(&entry[1]))) == Some(true) {
+                    if member && self.fixed((file, number(entry.at(1)))) == Some(true) {
                         constant(ty)
                     } else {
                         ty
@@ -1303,8 +1303,8 @@ impl<'a> Index<'a> {
             },
             "V" => at(1),
             "M" => {
-                let object = self.object(at(1), entry[3] == true)?;
-                let name = text(&entry[2]);
+                let object = self.object(at(1), entry.at(3) == true)?;
+                let name = text(entry.at(2));
                 let fixed = matches!(object, Ty::Const(_));
                 let ty = match bare(object) {
                     Ty::Class(class, args) => {
@@ -1329,7 +1329,7 @@ impl<'a> Index<'a> {
                 Ty::Ptr(inner) => *inner,
                 Ty::Const(inner) if matches!(*inner, Ty::Ptr(_)) => self.pointee(*inner)?,
                 other => self
-                    .indexed(&other, (file, &entry[2]))
+                    .indexed(&other, (file, entry.at(2)))
                     .or_else(|| self.operator(&other, "operator[]"))
                     .or_else(|| match bare(other) {
                         Ty::Ext(name, args) => known::element(&name, &args, true),
@@ -1357,7 +1357,7 @@ impl<'a> Index<'a> {
             },
             "O" => match bare(at(1)) {
                 Ty::Ext(name, args) if matches!(name.as_str(), "pair" | "tuple") => {
-                    args.get(number(&entry[2])).cloned()?
+                    args.get(number(entry.at(2))).cloned()?
                 }
                 _ => return None,
             },
@@ -1369,15 +1369,15 @@ impl<'a> Index<'a> {
             "u" => match bare(at(1)) {
                 Ty::Prim(own) => Ty::Prim(known::arithmetic(&own, "int").into()),
                 Ty::Class(..) => {
-                    let name = format!("operator{}", text(&entry[2]));
-                    let scope = (file, number(&entry[3]));
-                    self.applied(scope, &name, &[(file, number(&entry[1]))])?
+                    let name = format!("operator{}", text(entry.at(2)));
+                    let scope = (file, number(entry.at(3)));
+                    self.applied(scope, &name, &[(file, number(entry.at(1)))])?
                 }
                 _ => return None,
             },
             "b" => {
                 let (left, right) = (at(2), at(3));
-                let operator = text(&entry[1]);
+                let operator = text(entry.at(1));
                 match (bare(left.clone()), bare(right.clone())) {
                     (ty @ Ty::Ptr(_), other) if !matches!(other, Ty::Ptr(_)) => ty,
                     (Ty::Prim(a), Ty::Prim(b)) => Ty::Prim(known::arithmetic(&a, &b).into()),
@@ -1389,8 +1389,8 @@ impl<'a> Index<'a> {
                     }
                     (Ty::Class(..) | Ty::Enum(_), _) | (_, Ty::Class(..) | Ty::Enum(_)) => {
                         let name = format!("operator{operator}");
-                        let at = [2, 3].map(|n| (file, number(&entry[n])));
-                        self.applied((file, number(&entry[4])), &name, &at)?
+                        let at = [2, 3].map(|n| (file, number(entry.at(n))));
+                        self.applied((file, number(entry.at(4))), &name, &at)?
                     }
                     _ => return None,
                 }
@@ -1446,11 +1446,11 @@ impl<'a> Index<'a> {
             return ty;
         }
         let id = aliases[0];
-        let entry = &self.files[id.0].facts["exprs"][number(&self.def(id)["t"])];
-        if entry[0] != "T" {
+        let entry = self.files[id.0].rows.at(number(&self.def(id)["t"]));
+        if entry.at(0) != "T" {
             return ty;
         }
-        let scope = (id.0, number(&entry[1]));
+        let scope = (id.0, number(entry.at(1)));
         self.replace(ty, scope, args)
     }
 
@@ -1550,11 +1550,11 @@ impl<'a> Index<'a> {
     }
 
     /// Result of `object[index]`.
-    fn indexed(&self, object: &Ty, (file, index): (usize, &Value)) -> Option<Ty> {
+    fn indexed(&self, object: &Ty, (file, index): (usize, Item)) -> Option<Ty> {
         let Ty::Class(class, args) = bare(object.clone()) else {
             return None;
         };
-        let at: Vec<Id> = rows(index).map(|r| (file, number(r))).collect();
+        let at: Vec<Id> = cells(index).map(|r| (file, number(r))).collect();
         let values: Vec<_> = at.iter().map(|&id| self.ty(id)).collect();
         let Res::Values(ids, args, _) =
             self.in_class(class, &args, "operator[]", Want::Value, 0)?
@@ -1756,14 +1756,14 @@ impl<'a> Index<'a> {
 
     /// The function that an operator of a class or enum calls. The first element is None
     /// if it is an implicit assignment, and the second one the class of the left side.
-    fn operated(&self, file: usize, entry: &Value) -> Option<(Option<Id>, Option<Id>)> {
-        let name = text(&entry[2]);
-        let at: Vec<Id> = std::iter::once(&entry[3])
-            .chain(rows(&entry[4]))
+    fn operated(&self, file: usize, entry: Item<'_>) -> Option<(Option<Id>, Option<Id>)> {
+        let name = text(entry.at(2));
+        let at: Vec<Id> = std::iter::once(entry.at(3))
+            .chain(cells(entry.at(4)))
             .map(|r| (file, number(r)))
             .collect();
         let values: Vec<_> = at.iter().map(|&id| self.ty(id)).collect();
-        let found = self.operands((file, number(&entry[1])), name, &values)?;
+        let found = self.operands((file, number(entry.at(1))), name, &values)?;
         if name == "operator=" && found.class.is_some() {
             let class = found.class;
             let own = |ty: Ty| matches!(bare(ty), Ty::Class(id, _) if Some(id) == class);
@@ -1844,13 +1844,13 @@ impl<'a> Index<'a> {
 
     /// Type of a call expression.
     fn result(&self, id: Id) -> Option<Ty> {
-        let facts = self.files[id.0].facts;
-        let entry = &facts["exprs"][id.1];
-        let callee = &facts["exprs"][number(&entry[1])];
-        let at: Vec<Id> = rows(&entry[2]).map(|r| (id.0, number(r))).collect();
+        let exprs = self.files[id.0].rows;
+        let entry = exprs.at(id.1);
+        let callee = exprs.at(number(entry.at(1)));
+        let at: Vec<Id> = cells(entry.at(2)).map(|r| (id.0, number(r))).collect();
         let values: Vec<_> = at.iter().map(|&id| self.ty(id)).collect();
-        match text(&callee[0]) {
-            "V" => match bare(self.ty((id.0, number(&callee[1])))) {
+        match text(callee.at(0)) {
+            "V" => match bare(self.ty((id.0, number(callee.at(1))))) {
                 Ty::Fn(ty) => Some(*ty),
                 Ty::Ptr(inner) => match *inner {
                     Ty::Fn(ty) => Some(*ty),
@@ -1859,11 +1859,11 @@ impl<'a> Index<'a> {
                 other => self.operator(&other, "operator()"),
             },
             "I" => {
-                let scope = (id.0, number(&callee[1]));
-                let explicit: Vec<_> = rows(&callee[3])
+                let scope = (id.0, number(callee.at(1)));
+                let explicit: Vec<_> = cells(callee.at(3))
                     .map(|r| self.ty((id.0, number(r))))
                     .collect();
-                match self.path(scope, text(&callee[2]), Want::Value) {
+                match self.path(scope, text(callee.at(2)), Want::Value) {
                     Some(Res::Values(ids, args, _)) => {
                         if let Some(Ty::Fn(ty)) = self.value_type(&ids, &args) {
                             return Some(*ty);
@@ -1880,17 +1880,18 @@ impl<'a> Index<'a> {
                     Some(Res::Class(class)) => Some(Ty::Class(class, explicit)),
                     Some(Res::Alias(list)) => Some(self.aliased(&list)),
                     Some(Res::Param(scope, name)) => Some(Ty::Param(scope, name)),
-                    None => known::function(text(&callee[2]), &explicit, &values),
+                    None => known::function(text(callee.at(2)), &explicit, &values),
                     _ => None,
                 }
             }
             "M" => {
-                let object = self.object(self.ty((id.0, number(&callee[1]))), callee[3] == true)?;
-                let name = text(&callee[2]);
+                let object =
+                    self.object(self.ty((id.0, number(callee.at(1)))), callee.at(3) == true)?;
+                let name = text(callee.at(2));
                 let fixed = matches!(object, Ty::Const(_));
                 match bare(object) {
                     Ty::Class(class, args) => {
-                        let explicit: Vec<_> = rows(&callee[4])
+                        let explicit: Vec<_> = cells(callee.at(4))
                             .map(|r| self.ty((id.0, number(r))))
                             .collect();
                         match self.in_class(class, &args, name, Want::Value, 0)? {
@@ -2197,14 +2198,14 @@ impl<'a> Index<'a> {
 
     /// Whether an expression makes a new value, not one that has a place.
     fn renewed(&self, id: Id) -> Option<bool> {
-        let entry = &self.files[id.0].facts["exprs"][id.1];
-        match text(&entry[0]) {
+        let entry = self.files[id.0].rows.at(id.1);
+        match text(entry.at(0)) {
             "T" | "C" | "P" | "auto" | "E" | "O" | "D" | "I" | "M" | "*" | "[]" => Some(false),
             "R" | "X" | "u" => Some(true),
-            "b" if !matches!(text(&entry[1]), "<<" | ">>") => Some(true),
+            "b" if !matches!(text(entry.at(1)), "<<" | ">>") => Some(true),
             "K" => {
-                let callee = &self.files[id.0].facts["exprs"][number(&entry[1])];
-                let path = text(&callee[2]);
+                let callee = self.files[id.0].rows.at(number(entry.at(1)));
+                let path = text(callee.at(2));
                 if matches!(path, "std::move" | "move") {
                     return Some(true);
                 }
@@ -2217,25 +2218,26 @@ impl<'a> Index<'a> {
 
     /// Function or class that a call names.
     fn called(&self, id: Id) -> Option<Id> {
-        let facts = self.files[id.0].facts;
-        let entry = &facts["exprs"][id.1];
-        let callee = &facts["exprs"][number(&entry[1])];
-        let values: Vec<_> = rows(&entry[2])
+        let exprs = self.files[id.0].rows;
+        let entry = exprs.at(id.1);
+        let callee = exprs.at(number(entry.at(1)));
+        let values: Vec<_> = cells(entry.at(2))
             .map(|r| self.ty((id.0, number(r))))
             .collect();
-        let (found, fixed) = match text(&callee[0]) {
+        let (found, fixed) = match text(callee.at(0)) {
             "I" => {
-                let scope = (id.0, number(&callee[1]));
-                let found = self.path(scope, text(&callee[2]), Want::Value)?;
+                let scope = (id.0, number(callee.at(1)));
+                let found = self.path(scope, text(callee.at(2)), Want::Value)?;
                 (found, self.fixed(scope))
             }
             "M" => {
-                let object = self.object(self.ty((id.0, number(&callee[1]))), callee[3] == true)?;
+                let object =
+                    self.object(self.ty((id.0, number(callee.at(1)))), callee.at(3) == true)?;
                 let fixed = matches!(object, Ty::Const(_));
                 let Ty::Class(class, args) = bare(object) else {
                     return None;
                 };
-                let found = self.in_class(class, &args, text(&callee[2]), Want::Value, 0)?;
+                let found = self.in_class(class, &args, text(callee.at(2)), Want::Value, 0)?;
                 (found, Some(fixed))
             }
             _ => return None,
@@ -2247,7 +2249,7 @@ impl<'a> Index<'a> {
                 _ => None,
             },
             Res::Values(ids, args, _) => {
-                let given = rows(&callee[if callee[0] == "M" { 4 } else { 3 }]).count();
+                let given = cells(callee.at(if callee.at(0) == "M" { 4 } else { 3 })).len();
                 Some(
                     self.choose(&ids, &args, Some(&values), fixed, &[], given)?
                         .0,
@@ -2523,13 +2525,13 @@ impl<'a> Index<'a> {
     }
 
     fn target(&self, file: usize, row: usize) -> Option<&'a Value> {
-        let facts = self.files[file].facts;
-        let entry = &facts["exprs"][row];
-        let scope = (file, number(&entry[1]));
-        match text(&entry[0]) {
-            "C" => self.target(file, number(&entry[1])),
+        let exprs = self.files[file].rows;
+        let entry = exprs.at(row);
+        let scope = (file, number(entry.at(1)));
+        match text(entry.at(0)) {
+            "C" => self.target(file, number(entry.at(1))),
             "T" => {
-                let (path, tag) = (text(&entry[2]), entry[4] == 1);
+                let (path, tag) = (text(entry.at(2)), number(entry.at(4)) == 1);
                 if !tag && self.replaced(file, path) {
                     return None;
                 }
@@ -2537,7 +2539,7 @@ impl<'a> Index<'a> {
                 self.denoted(self.path(scope, path, want)?)
             }
             "I" => {
-                let path = text(&entry[2]);
+                let path = text(entry.at(2));
                 if self.replaced(file, path) {
                     return None;
                 }
@@ -2549,34 +2551,34 @@ impl<'a> Index<'a> {
                 }
             }
             "K" => {
-                let callee = &facts["exprs"][number(&entry[1])];
-                let at: Vec<Id> = rows(&entry[2]).map(|r| (file, number(r))).collect();
+                let callee = exprs.at(number(entry.at(1)));
+                let at: Vec<Id> = cells(entry.at(2)).map(|r| (file, number(r))).collect();
                 let values: Vec<_> = at.iter().map(|&id| self.ty(id)).collect();
-                match text(&callee[0]) {
+                match text(callee.at(0)) {
                     "I" => {
-                        let path = text(&callee[2]);
+                        let path = text(callee.at(2));
                         if self.replaced(file, path) {
                             return None;
                         }
-                        let scope = (file, number(&callee[1]));
+                        let scope = (file, number(callee.at(1)));
                         let found = self
                             .path(scope, path, Want::Value)
                             .or_else(|| self.associated(file, path, &values))?;
-                        let given = rows(&callee[3]).count();
+                        let given = cells(callee.at(3)).count();
                         self.function(found, Some(&values), self.fixed(scope), &at, given)
                     }
                     "M" => {
-                        let object =
-                            self.object(self.ty((file, number(&callee[1]))), callee[3] == true)?;
+                        let object = self
+                            .object(self.ty((file, number(callee.at(1)))), callee.at(3) == true)?;
                         let fixed = matches!(object, Ty::Const(_));
                         let Ty::Class(class, args) = bare(object) else {
                             return None;
                         };
                         // `p->Base::f()` names the class.
-                        let name = text(&callee[2]);
+                        let name = text(callee.at(2));
                         let name = name.rsplit("::").next()?;
                         let found = self.in_class(class, &args, name, Want::Value, 0)?;
-                        let given = rows(&callee[4]).count();
+                        let given = cells(callee.at(4)).count();
                         matches!(found, Res::Values(..))
                             .then(|| self.function(found, Some(&values), Some(fixed), &at, given))?
                     }
@@ -2584,7 +2586,7 @@ impl<'a> Index<'a> {
                 }
             }
             "Q" => self.node(self.operated(file, entry)?.0?),
-            "=" => match self.operated(file, &facts["exprs"][number(&entry[1])])? {
+            "=" => match self.operated(file, exprs.at(number(entry.at(1))))? {
                 (None, Some(class)) => self.node(class),
                 _ => None,
             },

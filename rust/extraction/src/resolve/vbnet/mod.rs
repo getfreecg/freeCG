@@ -121,7 +121,7 @@ fn import<'a>(
 }
 
 /// Types of the framework with the names of their members in lower case.
-static STUB: LazyLock<Value> = LazyLock::new(|| {
+static STUB: LazyLock<crate::files::Doc> = LazyLock::new(|| {
     // Extensions of `IConvertible` are common in VB.NET.
     let source = STUBS.replace(
         " : IComparable, IComparable<",
@@ -147,7 +147,7 @@ static STUB: LazyLock<Value> = LazyLock::new(|| {
             def["a"][parameter][0] = low.into();
         }
     }
-    file
+    file.into()
 });
 
 /// Projects with the most specific directory first.

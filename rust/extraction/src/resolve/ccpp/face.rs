@@ -9,7 +9,7 @@
 //! their old order and rows in the order in which definitions reach them, so that an edit
 //! of other code does not change them.
 use super::{number, rows, text};
-use crate::value::{json, Value};
+use crate::value::{flat::Cell, json, Value};
 use std::collections::{BTreeSet, HashMap};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -99,7 +99,7 @@ fn row(own: &mut Value, each: Each) -> Option<()> {
 }
 
 /// What other files see, with lines of the file in `defs` (see `lines`).
-pub fn face(facts: &Value) -> Option<Value> {
+pub fn face(facts: &Value, table: Cell<'_>) -> Option<Value> {
     if facts.is_null() {
         return Some(Value::Null);
     }
@@ -108,10 +108,10 @@ pub fn face(facts: &Value) -> Option<Value> {
     if !keys.all(|(key, _)| known.contains(&key)) {
         return None;
     }
-    let list = |kind| match kind {
-        Kind::Scope => &facts["scopes"],
-        Kind::Def => &facts["defs"],
-        Kind::Row => &facts["exprs"],
+    let get = |kind, at: usize| match kind {
+        Kind::Scope => facts["scopes"].get(at).cloned(),
+        Kind::Def => facts["defs"].get(at).cloned(),
+        Kind::Row => table.list().get(at).map(Cell::value),
     };
     let mut inside: HashMap<usize, Vec<usize>> = HashMap::new();
     let mut open = Vec::new();
@@ -130,9 +130,9 @@ pub fn face(facts: &Value) -> Option<Value> {
     let mut seen = BTreeSet::new();
     while let Some((kind, at)) = open.pop() {
         if seen.insert((kind, at)) {
-            let mut own = list(kind).get(at)?.clone();
+            let mut own = get(kind, at)?;
             visit(kind, &mut own, &mut |kind, at| {
-                open.push((kind, number(at)))
+                open.push((kind, number(&*at)))
             })?;
             if kind == Kind::Scope {
                 let defs = inside.get(&at).into_iter().flatten();
@@ -151,7 +151,7 @@ pub fn face(facts: &Value) -> Option<Value> {
     let mut reached = vec![0];
     order.insert((Kind::Row, 0), 0);
     let mut renumber = |reached: &mut Vec<usize>, kind: Kind, at: &mut Value| {
-        let old = number(at);
+        let old = number(&*at);
         let new = *order.entry((kind, old)).or_insert(reached.len());
         if kind == Kind::Row && new == reached.len() {
             reached.push(old);
@@ -160,7 +160,7 @@ pub fn face(facts: &Value) -> Option<Value> {
     };
     let mut shown = [vec![], vec![]];
     for (kind, at) in seen.iter().filter(|(kind, _)| *kind != Kind::Row) {
-        let mut own = list(*kind)[*at].clone();
+        let mut own = get(*kind, *at)?;
         visit(*kind, &mut own, &mut |kind, at| {
             renumber(&mut reached, kind, at);
         })?;
@@ -169,7 +169,7 @@ pub fn face(facts: &Value) -> Option<Value> {
     let [scopes, defs] = shown;
     let mut exprs: Vec<Value> = Vec::new();
     while let Some(at) = reached.get(exprs.len()).copied() {
-        let mut own = facts["exprs"][at].clone();
+        let mut own = table.at(at).value();
         visit(Kind::Row, &mut own, &mut |kind, at| {
             renumber(&mut reached, kind, at);
         })?;

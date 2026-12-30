@@ -1016,7 +1016,7 @@ impl<'s> Reader<'_, 's> {
 
     /// What a repeated parameter is inside of the method.
     fn sequence(&mut self, array: usize) -> usize {
-        let element = self.b.facts.rows[array].at[0];
+        let element = self.b.facts.rows[array].at.n(0);
         self.b
             .named("scala.collection.immutable.Seq", vec![element])
     }

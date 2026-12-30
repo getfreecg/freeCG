@@ -28,6 +28,7 @@ fn all(table: Table, list: &mut [usize], each: Each<'_>) {
 
 /// `None` for a row that no declaration can lead to.
 fn row(row: &mut Row, each: Each<'_>) -> Option<()> {
+    let mut numbers: Vec<usize> = row.at.iter().collect();
     // How many scopes come first, and where a count is.
     let (scopes, count) = match row.op {
         Op::Unknown | Op::Primitive => (0, None),
@@ -58,19 +59,21 @@ fn row(row: &mut Row, each: Each<'_>) -> Option<()> {
         Op::Call => (1, Some(3)),
         Op::Captured => (2, None),
         Op::Field | Op::Member => {
-            each(Table::Rows, row.at.first_mut()?);
-            all(Table::Scopes, &mut row.at[1..], each);
+            each(Table::Rows, numbers.first_mut()?);
+            all(Table::Scopes, &mut numbers[1..], each);
+            row.at = numbers.into_iter().collect();
             return Some(());
         }
         Op::Import => return None,
     };
-    for (at, number) in row.at.iter_mut().enumerate() {
+    for (at, number) in numbers.iter_mut().enumerate() {
         match at {
             _ if at < scopes => each(Table::Scopes, number),
             _ if Some(at) == count => {}
             _ => each(Table::Rows, number),
         }
     }
+    row.at = numbers.into_iter().collect();
     Some(())
 }
 

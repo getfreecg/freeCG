@@ -272,7 +272,7 @@ The environment variable `FREECG_CACHE` or the option `--cache DIR` chooses anot
 ## What it does not do yet
 
 - **Other languages.** CUDA and Metal are read as C++, so code that only they allow can be missed. HCL files of Terragrunt, Packer and Nomad are read like Terraform, but no compiler has checked their links. For VB.NET, constants are linked in their own file only, as in C#, and most links to fields are left out. In Java, Kotlin and Scala, a call whose type comes from a library outside the repository gets a link only if a build has [downloaded the jar](rust/extraction/README.md#library-jars) on this machine.
-- **Very large repositories.** Memory grows with the source. VS Code (21,743 files) takes 20 s, 2.2 GB of memory and 1.2 GB of disk to index. The Linux kernel, in C (73,940 indexed files), took 137 s and 9.7 GB with 2.0.3. Leave out large folders of data or generated code with [`exclude`](rust/cli/README.md#project-settings) before the first index.
+- **Very large repositories.** Memory grows with the source. VS Code (21,743 files) takes 20 s, 2.2 GB of memory and 1.2 GB of disk to index. The Linux kernel, in C (73,940 indexed files), takes 142 s and 8.2 GB from 3.2 on. Leave out large folders of data or generated code with [`exclude`](rust/cli/README.md#project-settings) before the first index.
 - **Edits in large projects.** From 4,096 files on, freeCG links only the edited files and those that mention what changed. It links everything again after a new or removed file, a change to a very widely used name, or a changed declaration in Ruby, Lua or Objective-C.
 
 [Progress](PROGRESS.md) has the current state, and [the record](docs/history.md) what was built and measured, including results that went against us.

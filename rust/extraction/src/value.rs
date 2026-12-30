@@ -72,6 +72,25 @@ impl Text {
     }
 }
 
+impl Default for Text {
+    fn default() -> Self {
+        Text::Short(0, [0; INLINE])
+    }
+}
+
+impl std::ops::Deref for Text {
+    type Target = str;
+    fn deref(&self) -> &str {
+        self.as_str()
+    }
+}
+
+impl fmt::Debug for Text {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.as_str().fmt(out)
+    }
+}
+
 impl From<&str> for Text {
     fn from(text: &str) -> Self {
         if text.len() <= INLINE {
@@ -95,6 +114,11 @@ impl PartialEq for Text {
             }
             _ => self.as_bytes() == other.as_bytes(),
         }
+    }
+}
+impl PartialEq<&str> for Text {
+    fn eq(&self, other: &&str) -> bool {
+        self.as_str() == *other
     }
 }
 impl Eq for Text {}

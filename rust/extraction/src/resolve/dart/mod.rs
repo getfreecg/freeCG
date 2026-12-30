@@ -24,10 +24,10 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::LazyLock;
 
-static STUB: LazyLock<Value> = LazyLock::new(|| {
+static STUB: LazyLock<crate::files::Doc> = LazyLock::new(|| {
     let mut file = json!({"unresolvedReferences":[]});
     facts::annotate(&mut file, include_str!("stubs.dart"));
-    file
+    file.into()
 });
 
 /// `pubspec.yaml` gives the name for `package:` URIs.

@@ -14,16 +14,16 @@
 
 mod facts;
 
-use super::csharp::nominal::{is_type, rows, text, Cand, Id, Index, Rules, Ty, Val, ANY};
+use super::csharp::nominal::{is_type, rows, text, Cand, File, Id, Index, Rules, Ty, Val, ANY};
 use super::Files;
 use crate::value::{json, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::LazyLock;
 
-static STUB: LazyLock<Value> = LazyLock::new(|| {
+static STUB: LazyLock<crate::files::Doc> = LazyLock::new(|| {
     let mut file = json!({"unresolvedReferences":[]});
     facts::annotate(&mut file, include_str!("stubs.swift"));
-    file
+    file.into()
 });
 
 /// `Package.swift` also gives the directories of modules.
@@ -140,14 +140,14 @@ fn modules(files: &Files) -> BTreeMap<&str, (String, String)> {
 }
 
 /// Name with the types around it. An extension stands for what it extends.
-fn qualified(facts: &Value, row: usize) -> String {
-    let def = &facts["defs"][row];
+fn qualified(file: &File<'_>, row: usize) -> String {
+    let def = &file.facts["defs"][row];
     let own = match def["e"].as_u64() {
-        Some(ty) => text(&facts["rows"][ty as usize][2]),
+        Some(ty) => text(file.rows.at(ty as usize).at(2)),
         None => text(&def["n"]),
     };
     match def["p"].as_u64() {
-        Some(owner) => format!("{}.{own}", qualified(facts, owner as usize)),
+        Some(owner) => format!("{}.{own}", qualified(file, owner as usize)),
         None => own.to_owned(),
     }
 }
@@ -165,7 +165,8 @@ pub(super) fn index(files: &Files) -> Index<'_> {
         };
         let mut owners = index.around(file, Some(row)).skip(1);
         let local = owners.any(|o| !is_type(text(&index.def(o)["k"])));
-        (def["k"] != "ext" && !local).then(|| format!("{folder}\n{}", qualified(facts, row)))
+        (def["k"] != "ext" && !local)
+            .then(|| format!("{folder}\n{}", qualified(&index.files[file], row)))
     });
     let mut modules = Modules::default();
     let mut numbers = HashMap::new();
@@ -238,7 +239,7 @@ fn attach(index: &mut Index<'_>, modules: &mut Modules<'_>) {
     let mut open = Vec::new();
     for (number, ty) in index.types.iter().enumerate() {
         let (file, row) = ty.parts[0];
-        let name = qualified(index.files[file].facts, row);
+        let name = qualified(&index.files[file], row);
         match ty.kind {
             "ext" => open.push((number, file, name)),
             _ => {

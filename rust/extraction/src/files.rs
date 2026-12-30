@@ -9,7 +9,10 @@
 use crate::{
     resolve::Outline,
     spill::Spill,
-    value::{flat::Flat, Value},
+    value::{
+        flat::{Cell, Flat},
+        Value,
+    },
 };
 use std::borrow::Cow;
 use std::collections::BTreeSet;
@@ -61,10 +64,13 @@ impl Hasher for Fast {
 pub type FastMap<K, V> = HashMap<K, V, BuildHasherDefault<Fast>>;
 pub type FastSet<K> = std::collections::HashSet<K, BuildHasherDefault<Fast>>;
 
-/// Facts that few steps read, though they would take as much memory as the nodes.
-const APART: [&str; 2] = ["uses", "edges"];
+/// Facts that few steps read, though they would take as much memory as the nodes. Those of
+/// Java, Kotlin and Scala are read once, into a form of their own.
+const APART: [&str; 3] = ["uses", "edges", "jvm"];
 /// Facts that the checker of scripts reads where they lie. They are stored after `APART`.
 const SCRIPT: &str = "script";
+/// The same for tables of expressions, which can be most of a file: the facts and their key.
+const ROWS: [(&str, &str); 2] = [("nominal", "rows"), ("cc", "exprs")];
 
 /// In a project of so many files, each file keeps up to so many bytes of them once
 /// read. The next edit then takes about 5% less time.
@@ -118,7 +124,7 @@ impl Stored {
 /// The stored form of a file that waits until all files are parsed. It takes far less
 /// memory than the file, and leaves no gaps between what the parser needs for a moment.
 pub struct Packed {
-    apart: [Stored; 2],
+    apart: [Stored; 3],
     rest: Stored,
 }
 
@@ -126,9 +132,9 @@ impl Packed {
     /// Parts of what `Doc::encode` made. The facts of `APART` stay in `spill`.
     pub fn new(stored: &[u8], spill: Option<&Arc<Spill>>) -> Option<Self> {
         let mut rest = stored;
-        let [a, b] = [part(&mut rest)?, part(&mut rest)?];
+        let apart = [part(&mut rest)?, part(&mut rest)?, part(&mut rest)?];
         Some(Self {
-            apart: [Stored::of(a, spill), Stored::of(b, spill)],
+            apart: apart.map(|bytes| Stored::of(bytes, spill)),
             rest: Stored::of(rest, spill),
         })
     }
@@ -151,11 +157,13 @@ fn part<'s>(rest: &mut &'s [u8]) -> Option<&'s [u8]> {
 pub struct Doc {
     value: Value,
     /// The stored form of each of `APART`, unless the value has it.
-    apart: [Stored; 2],
+    apart: [Stored; 3],
     /// Those of `apart` that were read, in a small project.
-    read: [OnceLock<Value>; 2],
+    read: [OnceLock<Value>; 3],
     /// `SCRIPT`, made from the value if that has it.
     script: OnceLock<Option<Arc<Flat>>>,
+    /// The same for `ROWS`.
+    rows: OnceLock<Option<Arc<Flat>>>,
     outline: OnceLock<Outline>,
 }
 
@@ -166,6 +174,7 @@ impl From<Value> for Doc {
             apart: Default::default(),
             read: Default::default(),
             script: OnceLock::new(),
+            rows: OnceLock::new(),
             outline: OnceLock::new(),
         }
     }
@@ -208,9 +217,25 @@ impl Doc {
         self.script.get_or_init(made).as_deref()
     }
 
+    /// The table of expressions, or null.
+    pub(crate) fn rows(&self) -> Cell<'_> {
+        let made = || {
+            let mut all = ROWS.iter().map(|(facts, key)| &self.value[*facts][*key]);
+            let value = all.find(|v| !v.is_null())?;
+            Flat::read(&value.encode()).map(Arc::new)
+        };
+        let rows = self.rows.get_or_init(made).as_deref();
+        rows.unwrap_or(Flat::none()).root()
+    }
+
     /// The `uses`, which `value` does not have.
     pub fn uses(&self) -> Cow<'_, Value> {
         self.apart(0, false)
+    }
+
+    /// What the readers of Java, Kotlin and Scala wrote about the file.
+    pub(crate) fn jvm(&self) -> Cow<'_, Value> {
+        self.apart(2, false)
     }
 
     /// Whether a text of the file is one of these names or has it as a word. Written
@@ -250,6 +275,7 @@ impl Doc {
         any(&self.value, right)
             || (0..APART.len()).any(|i| any(&self.apart(i, false), right))
             || (self.script()).is_some_and(|script| any(&script.root().value(), right))
+            || any(&self.rows().value(), right)
     }
 
     /// Whether a text of the file is a path that ends with one of these file names.
@@ -277,17 +303,23 @@ impl Doc {
         any(&self.value, right)
             || (0..APART.len()).any(|i| any(&self.apart(i, false), right))
             || (self.script()).is_some_and(|script| any(&script.root().value(), right))
+            || any(&self.rows().value(), right)
     }
 
     /// The stored form of the facts of a file.
     pub fn encode(mut value: Value) -> Vec<u8> {
-        let [uses, edges] = APART;
-        let apart = [uses, edges, SCRIPT].map(|key| {
+        let [uses, edges, jvm] = APART;
+        let apart = [uses, edges, jvm, SCRIPT].map(|key| {
             let part = value.as_object_mut().and_then(|file| file.remove(key));
             part.map(|part| part.encode()).unwrap_or_default()
         });
+        let rows = ROWS.into_iter().find_map(|(facts, key)| {
+            let facts = value.get_mut(facts).filter(|facts| facts.is_object())?;
+            facts.as_object_mut()?.remove(key)
+        });
+        let rows = rows.map(|rows| rows.encode()).unwrap_or_default();
         let mut out = Vec::new();
-        for part in &apart {
+        for part in apart.iter().chain([&rows]) {
             out.extend((part.len() as u64).to_le_bytes());
             out.extend(part);
         }
@@ -298,19 +330,21 @@ impl Doc {
     /// Read what `encode` made. `None` if it is damaged.
     pub fn decode(stored: &[u8]) -> Option<Self> {
         let mut rest = stored;
-        let [a, b] = [part(&mut rest)?, part(&mut rest)?];
-        Self::with([a, b].map(|bytes| Stored::of(bytes, None)), rest)
+        let apart = [part(&mut rest)?, part(&mut rest)?, part(&mut rest)?];
+        Self::with(apart.map(|bytes| Stored::of(bytes, None)), rest)
     }
 
     /// `rest` is what follows the facts of `APART`.
-    fn with(apart: [Stored; 2], mut rest: &[u8]) -> Option<Self> {
-        let script = match part(&mut rest)? {
-            [] => None,
-            script => Some(Arc::new(Flat::read(script)?)),
+    fn with(apart: [Stored; 3], mut rest: &[u8]) -> Option<Self> {
+        let mut flat = || match part(&mut rest)? {
+            [] => Some(None),
+            stored => Some(Some(Arc::new(Flat::read(stored)?))),
         };
+        let (script, rows) = (flat()?, flat()?);
         Some(Self {
             apart,
             script: script.into(),
+            rows: rows.into(),
             ..Value::decode(rest)?.into()
         })
     }
@@ -349,6 +383,7 @@ impl Doc {
         Some(Self {
             apart,
             script: self.script.clone(),
+            rows: self.rows.clone(),
             ..Value::decode(&value.encode())?.into()
         })
     }
@@ -365,6 +400,14 @@ impl Doc {
         }
         if let Some(script) = self.script.take().flatten() {
             self.value[SCRIPT] = script.root().value();
+        }
+        if let Some(rows) = self.rows.take().flatten() {
+            let own = ROWS
+                .iter()
+                .find(|(facts, _)| self.value[*facts].is_object());
+            if let Some((facts, key)) = own {
+                self.value[*facts][*key] = rows.root().value();
+            }
         }
         &mut self.value
     }
@@ -444,6 +487,7 @@ impl Files {
             *old = Arc::new(Doc {
                 apart: old.apart.clone(),
                 script: old.script.clone(),
+                rows: old.rows.clone(),
                 ..old.value.clone().into()
             });
         }
